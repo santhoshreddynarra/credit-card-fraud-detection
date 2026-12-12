@@ -239,9 +239,34 @@ const listPredictionHistory = async ({ limit = 25, sourceType = null } = {}) => 
   };
 };
 
+const listBatchUploads = async ({ limit = 20 } = {}) => {
+  const dbStatus = getDatabaseStatus();
+  if (dbStatus.status !== 'connected') {
+    return {
+      data: [],
+      total: 0,
+      databaseStatus: dbStatus.status,
+      message: 'Database is not connected; no batch upload metadata available.'
+    };
+  }
+
+  const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
+  const [batches, total] = await Promise.all([
+    BatchUpload.find().sort({ createdAt: -1 }).limit(safeLimit).lean(),
+    BatchUpload.countDocuments()
+  ]);
+
+  return {
+    data: batches,
+    total,
+    databaseStatus: 'connected'
+  };
+};
+
 module.exports = {
   fetchSampleTransaction,
   runSinglePrediction,
   runBatchPrediction,
-  listPredictionHistory
+  listPredictionHistory,
+  listBatchUploads
 };

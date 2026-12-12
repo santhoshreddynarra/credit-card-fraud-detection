@@ -13,6 +13,17 @@ const listPredictions = async (req, res, next) => {
   }
 };
 
+const listBatchUploads = async (req, res, next) => {
+  try {
+    const result = await predictionService.listBatchUploads({
+      limit: req.query.limit
+    });
+    return sendSuccess(res, 200, result);
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const getSampleTransaction = async (req, res, next) => {
   try {
     const rawIndex = req.query.index;
@@ -52,6 +63,7 @@ const predictBatchTransactions = async (req, res, next) => {
 
 module.exports = {
   listPredictions,
+  listBatchUploads,
   getSampleTransaction,
   predictSingleTransaction,
   predictBatchTransactions
