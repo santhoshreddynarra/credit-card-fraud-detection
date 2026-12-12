@@ -1,0 +1,126 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+
+const app = require('../src/app');
+const mlService = require('../src/services/mlService');
+const { createRateLimiter } = require('../src/middleware/rateLimiter');
+const { DATASET_FEATURES } = require('../src/utils/constants');
+
+const buildTx = (overrides = {}) => {
+  const tx = { Time: 120, Amount: 42.5 };
+  for (let i = 1; i <= 28; i += 1) {
+    tx[`V${i}`] = i * 0.05;
+  }
+  return { ...tx, ...overrides };
+};
+
+const startExpress = (customApp = app) =>
+  new Promise((resolve) => {
+    const server = http.createServer(customApp);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      resolve({ server, baseUrl: `http://127.0.0.1:${port}` });
+    });
+  });
+
+const closeServer = (server) => new Promise((resolve) => server.close(() => resolve()));
+
+test('Security headers, CORS enforcement, modelName validation, and large batch handling', async (t) => {
+  const { server, baseUrl } = await startExpress();
+  t.after(() => closeServer(server));
+
+  const originalPost = mlService.mlClient.post;
+  t.after(() => {
+    mlService.mlClient.post = originalPost;
+  });
+
+  // 1. Security headers & disabled x-powered-by
+  let res = await fetch(`${baseUrl}/`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  assert.equal(res.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(res.headers.get('x-powered-by'), null);
+
+  // 2. Unapproved CORS origin -> 403
+  res = await fetch(`${baseUrl}/api/health`, {
+    headers: { Origin: 'https://untrusted-origin.example.com' }
+  });
+  assert.equal(res.status, 403);
+
+  // 3. Invalid modelName format -> 400
+  res = await fetch(`${baseUrl}/api/models/invalid-model$name/metrics`);
+  assert.equal(res.status, 400);
+
+  res = await fetch(`${baseUrl}/api/analytics/models/..%2Fetc/feature-importance`);
+  assert.equal(res.status, 400);
+
+  res = await fetch(`${baseUrl}/api/predictions/single`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model_name: 'bad/model', ...buildTx() })
+  });
+  assert.equal(res.status, 400);
+
+  // 4. Permitted large batch (500 rows) passes validation and forwards with batch timeout
+  let capturedTimeout = null;
+  mlService.mlClient.post = async (url, payload, config = {}) => {
+    capturedTimeout = config.timeout;
+    return {
+      data: {
+        model_name: payload.model_name,
+        display_name: 'XGBoost Classifier',
+        threshold: 0.5,
+        total_processed: payload.transactions.length,
+        fraud_count: 0,
+        legitimate_count: payload.transactions.length,
+        fraud_rate: 0,
+        risk_level_counts: { LOW: payload.transactions.length, MEDIUM: 0, HIGH: 0 },
+        predictions: payload.transactions.map((_, idx) => ({
+          row_index: idx,
+          prediction: 0,
+          is_fraud: false,
+          fraud_probability: 0.001,
+          risk_level: 'LOW'
+        })),
+        risk_thresholds_note: 'demo'
+      }
+    };
+  };
+
+  const rows = Array.from({ length: 500 }, (_, i) => buildTx({ Time: i }));
+  res = await fetch(`${baseUrl}/api/predictions/batch`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model_name: 'xgboost', fileName: '../../evil/path.csv', transactions: rows })
+  });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.data.total_processed, 500);
+  assert.equal(body.data.fileName, 'path.csv');
+  assert.equal(capturedTimeout, 60000);
+});
+
+test('Rate limiter middleware enforces maxRequests and returns 429 with Retry-After', async (t) => {
+  const express = require('express');
+  const testApp = express();
+  testApp.use(
+    '/limited',
+    createRateLimiter({ windowMs: 10000, maxRequests: 2, keyPrefix: 'test-rl' }),
+    (req, res) => res.json({ ok: true })
+  );
+
+  const { server, baseUrl } = await startExpress(testApp);
+  t.after(() => closeServer(server));
+
+  const r1 = await fetch(`${baseUrl}/limited`);
+  const r2 = await fetch(`${baseUrl}/limited`);
+  const r3 = await fetch(`${baseUrl}/limited`);
+
+  assert.equal(r1.status, 200);
+  assert.equal(r2.status, 200);
+  assert.equal(r3.status, 429);
+  assert.ok(Number(r3.headers.get('retry-after')) >= 1);
+  assert.equal(r3.headers.get('x-ratelimit-remaining'), '0');
+});

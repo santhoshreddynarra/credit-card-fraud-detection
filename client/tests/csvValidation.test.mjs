@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import {
   buildBatchExportCsv,
   generateCsvTemplateContent,
-  parseCsvTextForBatch
+  parseCsvTextForBatch,
+  sanitizeExportFileName
 } from '../src/utils/csvHelper.js';
 import {
   REQUIRED_TRANSACTION_FEATURES,
@@ -83,4 +84,14 @@ test('Batch CSV export excludes target Class and transaction form validator catc
   assert.equal(editedBadForm.isValid, false);
   assert.ok(editedBadForm.fieldErrors.V3);
   assert.ok(editedBadForm.fieldErrors.Amount);
+
+  // Formula injection protection in exported CSV & safe filenames
+  const injectionCsv = buildBatchExportCsv(
+    [tx],
+    [{ row_index: 0, prediction: 1, fraud_probability: 0.9, risk_level: '=CMD()' }],
+    '+calc'
+  );
+  assert.match(injectionCsv, /'=CMD\(\)/);
+  assert.match(injectionCsv, /'\+calc/);
+  assert.equal(sanitizeExportFileName('../../bad file.csv'), '.._.._bad_file.csv');
 });
