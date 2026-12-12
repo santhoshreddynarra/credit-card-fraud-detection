@@ -505,3 +505,215 @@
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
 }
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.pca-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.field-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.text-input {
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.88rem;
+}
+
+.text-input:focus {
+  outline: 2px solid rgba(37, 99, 235, 0.22);
+  border-color: var(--accent-blue);
+}
+
+.text-input.input-error {
+  border-color: var(--fraud-red);
+  background-color: #fef2f2;
+}
+
+.field-error-text {
+  font-size: 0.74rem;
+  color: var(--fraud-red);
+}
+
+.toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.btn-group {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.btn-legit {
+  border-color: var(--legit-green-border);
+  background-color: var(--legit-green-soft);
+  color: #166534;
+}
+
+.btn-legit:hover:not(:disabled) {
+  border-color: var(--legit-green);
+  background-color: #bbf7d0;
+}
+
+.btn-fraud {
+  border-color: var(--fraud-red-border);
+  background-color: var(--fraud-red-soft);
+  color: #991b1b;
+}
+
+.btn-fraud:hover:not(:disabled) {
+  border-color: var(--fraud-red);
+  background-color: #fecaca;
+}
+
+.collapsible-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.collapsible-toggle:hover {
+  border-color: var(--accent-blue);
+}
+
+.info-banner {
+  padding: 0.75rem 0.95rem;
+  border-radius: var(--radius-md);
+  border: 1px solid #bfdbfe;
+  background-color: var(--accent-blue-soft);
+  color: #1e40af;
+  font-size: 0.84rem;
+  margin-bottom: 1rem;
+}
+
+.result-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.15rem 1.25rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid transparent;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.result-banner.legit {
+  background-color: #f0fdf4;
+  border-color: var(--legit-green-border);
+  color: #14532d;
+}
+
+.result-banner.fraud {
+  background-color: #fef2f2;
+  border-color: var(--fraud-red-border);
+  color: #7f1d1d;
+}
+
+.result-banner-main {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.prob-bar-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background-color: var(--bg-subtle);
+  overflow: hidden;
+  margin-top: 0.5rem;
+}
+
+.prob-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.prob-bar-fill.LOW {
+  background-color: var(--legit-green);
+}
+
+.prob-bar-fill.MEDIUM {
+  background-color: var(--warn-amber);
+}
+
+.prob-bar-fill.HIGH {
+  background-color: var(--fraud-red);
+}
+
+.dropzone {
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-canvas);
+  padding: 2rem 1.25rem;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.dropzone:hover,
+.dropzone.drag-active {
+  border-color: var(--accent-blue);
+  background-color: var(--accent-blue-soft);
+}
+
+.filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.filter-pill {
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.filter-pill.active {
+  background-color: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: #ffffff;
+}
