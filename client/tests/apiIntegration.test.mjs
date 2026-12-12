@@ -187,10 +187,10 @@ test('Frontend API service modules integrate with Express endpoints and propagat
   });
 });
 
-test('Production API configuration rejects localhost/missing URLs and formats Network Error clearly', () => {
-  const missingProd = resolveApiConfig({ rawEnvUrl: '', isProduction: true });
-  assert.equal(missingProd.baseUrl, '');
-  assert.match(missingProd.configError, /VITE_API_URL/);
+test('Production API configuration uses deployed backend, rejects localhost, and formats Network Error clearly', () => {
+  const defaultProd = resolveApiConfig({ rawEnvUrl: '', isProduction: true });
+  assert.equal(defaultProd.baseUrl, 'https://credit-card-fraud-backend-rx3j.onrender.com');
+  assert.equal(defaultProd.configError, null);
 
   const localhostProd = resolveApiConfig({
     rawEnvUrl: 'http://localhost:8000',

@@ -1,6 +1,7 @@
 import axios from 'axios';
 
 const LOCALHOST_URL_REGEX = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i;
+const PRODUCTION_API_URL = 'https://credit-card-fraud-backend-rx3j.onrender.com';
 
 const isLocalhostUrl = (url) => LOCALHOST_URL_REGEX.test(String(url || '').trim());
 
@@ -14,9 +15,8 @@ export const resolveApiConfig = ({
   if (isProduction) {
     if (!trimmed) {
       return {
-        baseUrl: '',
-        configError:
-          'VITE_API_URL is not configured for production. Set VITE_API_URL to your deployed Express HTTPS URL and redeploy.'
+        baseUrl: PRODUCTION_API_URL,
+        configError: null
       };
     }
 
