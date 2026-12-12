@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import TopNavbar from './TopNavbar';
 import { useSystemHealth } from '../../hooks/useSystemHealth';
+import { useModels } from '../../context/ModelContext';
 
 const ROUTE_META = {
   '/': {
@@ -31,11 +32,13 @@ const ROUTE_META = {
   }
 };
 
-const DashboardLayout = ({ children, selectedModelLabel = null }) => {
+const DashboardLayout = ({ children }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const { health, error: healthError } = useSystemHealth();
+  const { selectedModelSummary, selectedModel } = useModels();
+  const selectedModelLabel = selectedModelSummary?.display_name || selectedModel || null;
 
   const meta = ROUTE_META[location.pathname] || ROUTE_META['/'];
   const backendUp = Boolean(health && !healthError && health.status === 'ok');
