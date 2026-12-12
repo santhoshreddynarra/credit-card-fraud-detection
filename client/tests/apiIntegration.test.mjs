@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 
-import apiClient from '../src/services/api.js';
+import apiClient, { formatApiErrorMessage, resolveApiConfig } from '../src/services/api.js';
 import { fetchSystemHealth } from '../src/services/healthService.js';
 import { fetchModelMetrics, fetchModels } from '../src/services/modelService.js';
 import {
@@ -185,4 +185,45 @@ test('Frontend API service modules integrate with Express endpoints and propagat
     assert.equal(err.response?.status, 404);
     return true;
   });
+});
+
+test('Production API configuration rejects localhost/missing URLs and formats Network Error clearly', () => {
+  const missingProd = resolveApiConfig({ rawEnvUrl: '', isProduction: true });
+  assert.equal(missingProd.baseUrl, '');
+  assert.match(missingProd.configError, /VITE_API_URL/);
+
+  const localhostProd = resolveApiConfig({
+    rawEnvUrl: 'http://localhost:8000',
+    isProduction: true
+  });
+  assert.equal(localhostProd.baseUrl, '');
+  assert.match(localhostProd.configError, /localhost/i);
+
+  const mixedContent = resolveApiConfig({
+    rawEnvUrl: 'http://example-backend.onrender.com',
+    isProduction: true,
+    pageProtocol: 'https:'
+  });
+  assert.match(mixedContent.configError, /mixed-content/i);
+
+  const validProd = resolveApiConfig({
+    rawEnvUrl: 'https://credit-card-fraud-backend-rx3j.onrender.com/',
+    isProduction: true,
+    pageProtocol: 'https:'
+  });
+  assert.equal(validProd.baseUrl, 'https://credit-card-fraud-backend-rx3j.onrender.com');
+  assert.equal(validProd.configError, null);
+
+  const corsMsg = formatApiErrorMessage(
+    { message: 'Network Error' },
+    'https://credit-card-fraud-backend-rx3j.onrender.com'
+  );
+  assert.match(corsMsg, /CORS|unreachable/i);
+  assert.equal(corsMsg === 'Network Error', false);
+
+  const timeoutMsg = formatApiErrorMessage(
+    { code: 'ECONNABORTED', message: 'timeout of 45000ms exceeded' },
+    'https://credit-card-fraud-backend-rx3j.onrender.com'
+  );
+  assert.match(timeoutMsg, /timed out|cold start/i);
 });

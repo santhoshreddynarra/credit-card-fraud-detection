@@ -44,7 +44,7 @@ export const submitBatchPrediction = async (
   };
   const response = await apiClient.post('/api/predictions/batch', body, {
     headers,
-    timeout: 60000
+    timeout: 65000
   });
   return response.data;
 };

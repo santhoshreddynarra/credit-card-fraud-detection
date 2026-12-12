@@ -50,7 +50,7 @@ const SettingsPage = () => {
             <div className="mini-metric">
               <div className="mini-metric-label">Express Base URL</div>
               <div className="mini-metric-value" style={{ fontSize: '0.84rem' }}>
-                <code>{API_BASE_URL}</code>
+                <code>{API_BASE_URL || 'Not configured for production'}</code>
               </div>
             </div>
             <div className="mini-metric">

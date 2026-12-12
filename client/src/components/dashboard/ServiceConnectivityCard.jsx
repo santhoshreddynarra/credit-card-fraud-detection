@@ -60,7 +60,9 @@ const ServiceConnectivityCard = ({ health, loading, error, onRefresh }) => {
             <StatusBadge label={mlStatus} variant={badgeVariant(mlStatus)} />
           </div>
           <div className="service-tile-meta">
-            {health?.mlService?.url || 'Proxied exclusively via Express'}
+            {health?.mlService?.error
+              ? `${health.mlService.url || 'ML Service'} — ${health.mlService.error}`
+              : health?.mlService?.url || 'Proxied exclusively via Express'}
           </div>
         </div>
 
