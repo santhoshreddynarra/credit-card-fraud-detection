@@ -1,13 +1,20 @@
 """FastAPI application entry point for the FraudShield ML service."""
 
+from typing import Optional
 from datetime import datetime, timezone
 import pandas as pd
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import ALLOWED_ORIGINS, ENV, FEATURE_COLUMNS
 from app.prediction.predictor import predict_batch, predict_single
 from app.prediction.registry import ModelLoadError, ModelNotFoundError, ModelRegistry
+from app.prediction.samples import (
+    InvalidSampleTypeError,
+    SampleIndexOutOfRangeError,
+    get_sample_transaction,
+)
+from app.preprocessing.loader import DatasetNotFoundError
 from app.preprocessing.validator import DatasetValidationError
 from app.schemas import (
     BatchPredictRequest,
@@ -16,6 +23,7 @@ from app.schemas import (
     ModelMetricsResponse,
     ModelsListResponse,
     ModelSummaryResponse,
+    SampleTransactionResponse,
     SinglePredictRequest,
     SinglePredictResponse,
 )
@@ -173,3 +181,21 @@ def predict_batch_transactions(
         predictions=result["predictions"],
         risk_thresholds_note=result["risk_thresholds_note"],
     )
+
+
+@app.get("/samples/{sample_type}", response_model=SampleTransactionResponse, tags=["Samples"])
+def fetch_sample_transaction(
+    sample_type: str,
+    index: Optional[int] = Query(default=None, ge=0),
+) -> SampleTransactionResponse:
+    """Return a real legitimate or fraudulent sample from the test split (excluding Class)."""
+    try:
+        result = get_sample_transaction(sample_type=sample_type, index=index)
+    except (InvalidSampleTypeError, SampleIndexOutOfRangeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except DatasetNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to retrieve sample transaction: {exc}") from exc
+
+    return SampleTransactionResponse(**result)

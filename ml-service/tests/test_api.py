@@ -152,6 +152,23 @@ class TestFastApiEndpoints(unittest.IsolatedAsyncioTestCase):
                 corrupt_metrics_resp = await client.get("/models/broken_model/metrics")
                 self.assertEqual(corrupt_metrics_resp.status_code, 503)
 
+    async def test_sample_transaction_retrieval_excludes_class(self) -> None:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            for sample_type in ("legitimate", "fraudulent"):
+                resp = await client.get(f"/samples/{sample_type}?index=0")
+                self.assertEqual(resp.status_code, 200)
+                body = resp.json()
+                self.assertEqual(body["sample_type"], sample_type)
+                self.assertTrue(body["class_excluded"])
+                self.assertEqual(body["source_split"], "held_out_test_split")
+                self.assertGreater(body["total_available"], 0)
+                self.assertEqual(set(body["features"].keys()), set(FEATURE_COLUMNS))
+                self.assertNotIn("Class", body["features"])
+
+            bad_type_resp = await client.get("/samples/unknown")
+            self.assertEqual(bad_type_resp.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

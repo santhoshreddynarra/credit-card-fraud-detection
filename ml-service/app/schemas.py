@@ -159,3 +159,14 @@ class BatchPredictResponse(BaseModel):
     risk_level_counts: Dict[str, int]
     predictions: List[BatchRowPrediction]
     risk_thresholds_note: str
+
+
+class SampleTransactionResponse(BaseModel):
+    """Real dataset transaction sample with target label Class excluded."""
+
+    sample_type: str
+    sample_index: int
+    total_available: int
+    source_split: str
+    class_excluded: bool
+    features: TransactionFeatures
