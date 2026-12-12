@@ -1,0 +1,29 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.env
+.env.*
+!.env.example
+
+# Datasets
+*.csv
+*.parquet
+*.zip
+data/
+datasets/
+creditcard.csv
+
+# Trained model artifacts
+*.pkl
+*.joblib
+*.model
+*.ubj
+app/artifacts/*
+!app/artifacts/.gitkeep
+model/
+
+*.log
