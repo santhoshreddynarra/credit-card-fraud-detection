@@ -43,7 +43,7 @@ services:
       - key: CLIENT_URL
         sync: false
       - key: ML_SERVICE_TIMEOUT_MS
-        value: "15000"
+        value: "35000"
       - key: ML_SERVICE_BATCH_TIMEOUT_MS
         value: "60000"
       - key: PREDICT_RATE_LIMIT_WINDOW_MS
