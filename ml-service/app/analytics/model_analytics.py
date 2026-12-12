@@ -1,0 +1,201 @@
+"""Model evaluation analytics including held-out ROC/PR curves and confusion matrices."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
+from sklearn.metrics import precision_recall_curve, roc_curve
+
+from app.config import DEFAULT_DATASET_PATH
+from app.prediction.registry import ModelRegistry
+from app.preprocessing.loader import load_dataset
+from app.preprocessing.pipeline import prepare_train_test_split
+
+
+@lru_cache(maxsize=2)
+def _load_held_out_test_split(dataset_path_str: str) -> Tuple[Any, np.ndarray]:
+    """Load and cache the exact deduplicated 20% stratified test split used in Phase 2."""
+    df = load_dataset(Path(dataset_path_str))
+    split = prepare_train_test_split(df, remove_duplicates=True)
+    return split.X_test, split.y_test.to_numpy(dtype=int)
+
+
+def _downsample_curve(x_vals: np.ndarray, y_vals: np.ndarray, thresholds: np.ndarray, max_points: int = 80) -> List[Dict[str, float]]:
+    n = len(x_vals)
+    if n == 0:
+        return []
+    if n <= max_points:
+        indices = np.arange(n)
+    else:
+        indices = np.unique(np.linspace(0, n - 1, max_points, dtype=int))
+
+    points: List[Dict[str, float]] = []
+    for idx in indices:
+        thr = float(thresholds[idx]) if idx < len(thresholds) else 1.0
+        if not np.isfinite(thr):
+            thr = 1.0
+        points.append(
+            {
+                "x": round(float(x_vals[idx]), 5),
+                "y": round(float(y_vals[idx]), 5),
+                "threshold": round(thr, 5),
+            }
+        )
+    return points
+
+
+@lru_cache(maxsize=16)
+def _compute_cached_curves_for_model(
+    model_name: str,
+    trained_at: str,
+    artifacts_dir_str: str,
+    dataset_path_str: str,
+) -> Dict[str, Any]:
+    registry = ModelRegistry(artifacts_dir=Path(artifacts_dir_str))
+    bundle = registry.get_model_bundle(model_name)
+    X_test, y_test = _load_held_out_test_split(dataset_path_str)
+
+    y_proba = bundle.pipeline.predict_proba(X_test)[:, 1]
+
+    fpr, tpr, roc_thr = roc_curve(y_test, y_proba)
+    precision, recall, pr_thr = precision_recall_curve(y_test, y_proba)
+
+    # Sort PR points by ascending recall for smooth left-to-right Recharts rendering
+    pr_order = np.argsort(recall)
+    recall_sorted = recall[pr_order]
+    precision_sorted = precision[pr_order]
+    pr_thr_aligned = np.append(pr_thr, 1.0)[pr_order]
+
+    roc_points = [
+        {"fpr": p["x"], "tpr": p["y"], "threshold": p["threshold"]}
+        for p in _downsample_curve(fpr, tpr, roc_thr, max_points=75)
+    ]
+    pr_points = [
+        {"recall": p["x"], "precision": p["y"], "threshold": p["threshold"]}
+        for p in _downsample_curve(recall_sorted, precision_sorted, pr_thr_aligned, max_points=75)
+    ]
+
+    return {
+        "roc_curve": roc_points,
+        "pr_curve": pr_points,
+        "baseline_fraud_rate": round(float(np.mean(y_test)), 6),
+    }
+
+
+def _compute_cm_rates(cm: Dict[str, Any]) -> Dict[str, float]:
+    tn = int(cm.get("tn", 0))
+    fp = int(cm.get("fp", 0))
+    fn = int(cm.get("fn", 0))
+    tp = int(cm.get("tp", 0))
+
+    tpr = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    fpr = fp / (fp + tn) if (fp + tn) > 0 else 0.0
+    tnr = tn / (tn + fp) if (tn + fp) > 0 else 0.0
+    fnr = fn / (fn + tp) if (fn + tp) > 0 else 0.0
+
+    return {
+        "true_positive_rate": round(tpr, 6),
+        "false_positive_rate": round(fpr, 6),
+        "true_negative_rate": round(tnr, 6),
+        "false_negative_rate": round(fnr, 6),
+    }
+
+
+def get_model_confusion_matrix_analytics(
+    model_name: str,
+    registry: ModelRegistry,
+) -> Dict[str, Any]:
+    """Return confusion matrix counts and classification error rates for a model."""
+    bundle = registry.get_model_bundle(model_name)
+    test_metrics = bundle.metrics.get("test_metrics", {})
+    train_metrics = bundle.metrics.get("train_metrics", {})
+    test_cm = test_metrics.get("confusion_matrix", {})
+    train_cm = train_metrics.get("confusion_matrix", {})
+
+    return {
+        "model_name": bundle.model_name,
+        "display_name": bundle.display_name,
+        "threshold": bundle.metadata.get("decision_threshold", 0.5),
+        "test_confusion_matrix": test_cm,
+        "train_confusion_matrix": train_cm,
+        "rates": _compute_cm_rates(test_cm),
+        "test_metrics": test_metrics,
+    }
+
+
+def get_single_model_analytics(
+    model_name: str,
+    registry: ModelRegistry,
+    dataset_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Return full saved metrics, metadata, confusion matrix, and ROC/PR curves for one model."""
+    bundle = registry.get_model_bundle(model_name)
+    resolved_dataset = Path(dataset_path) if dataset_path is not None else DEFAULT_DATASET_PATH
+
+    curves: Dict[str, Any] = {
+        "roc_curve": [],
+        "pr_curve": [],
+        "baseline_fraud_rate": None,
+        "curves_available": False,
+    }
+
+    if resolved_dataset.exists():
+        computed = _compute_cached_curves_for_model(
+            model_name=bundle.model_name,
+            trained_at=str(bundle.metadata.get("trained_at", "")),
+            artifacts_dir_str=str(registry.artifacts_dir.resolve()),
+            dataset_path_str=str(resolved_dataset.resolve()),
+        )
+        curves = {**computed, "curves_available": True}
+
+    test_metrics = bundle.metrics.get("test_metrics", {})
+    return {
+        "model_name": bundle.model_name,
+        "display_name": bundle.display_name,
+        "metadata": bundle.metadata,
+        "train_metrics": bundle.metrics.get("train_metrics", {}),
+        "test_metrics": test_metrics,
+        "confusion_matrix": test_metrics.get("confusion_matrix", {}),
+        "rates": _compute_cm_rates(test_metrics.get("confusion_matrix", {})),
+        **curves,
+    }
+
+
+def get_all_models_analytics(
+    registry: ModelRegistry,
+    dataset_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Return comparison metrics, confusion matrices, and ROC/PR curves for all loaded models."""
+    models_list: List[Dict[str, Any]] = []
+    baseline_fraud_rate: Optional[float] = None
+
+    for model_name in registry.available_model_names():
+        item = get_single_model_analytics(model_name, registry=registry, dataset_path=dataset_path)
+        if item.get("baseline_fraud_rate") is not None:
+            baseline_fraud_rate = item["baseline_fraud_rate"]
+        models_list.append(
+            {
+                "model_name": item["model_name"],
+                "display_name": item["display_name"],
+                "algorithm": item["metadata"].get("algorithm"),
+                "imbalance_strategy": item["metadata"].get("imbalance_strategy"),
+                "decision_threshold": item["metadata"].get("decision_threshold", 0.5),
+                "training_duration_seconds": item["metadata"].get("training_duration_seconds"),
+                "trained_at": item["metadata"].get("trained_at"),
+                "test_metrics": item["test_metrics"],
+                "train_metrics": item["train_metrics"],
+                "confusion_matrix": item["confusion_matrix"],
+                "rates": item["rates"],
+                "roc_curve": item["roc_curve"],
+                "pr_curve": item["pr_curve"],
+                "curves_available": item["curves_available"],
+            }
+        )
+
+    return {
+        "total_models": len(models_list),
+        "baseline_fraud_rate": baseline_fraud_rate,
+        "models": models_list,
+        "load_errors": registry.load_errors,
+    }

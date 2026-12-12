@@ -7,6 +7,12 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import ALLOWED_ORIGINS, ENV, FEATURE_COLUMNS
+from app.analytics.dataset_analytics import InvalidFeatureSelectionError, get_dataset_analytics
+from app.analytics.model_analytics import (
+    get_all_models_analytics,
+    get_model_confusion_matrix_analytics,
+    get_single_model_analytics,
+)
 from app.prediction.predictor import predict_batch, predict_single
 from app.prediction.registry import ModelLoadError, ModelNotFoundError, ModelRegistry
 from app.prediction.samples import (
@@ -199,3 +205,57 @@ def fetch_sample_transaction(
         raise HTTPException(status_code=500, detail=f"Failed to retrieve sample transaction: {exc}") from exc
 
     return SampleTransactionResponse(**result)
+
+
+@app.get("/analytics/dataset", tags=["Analytics"])
+def dataset_analytics(
+    feature: str = Query(default="V14", description="Feature column name for distribution chart"),
+) -> dict:
+    """Return compact dataset summary statistics, histograms, time activity, and correlations."""
+    try:
+        return get_dataset_analytics(selected_feature=feature)
+    except InvalidFeatureSelectionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except DatasetNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Dataset analytics computation failed: {exc}") from exc
+
+
+@app.get("/analytics/models", tags=["Analytics"])
+def models_analytics(registry: ModelRegistry = Depends(get_registry)) -> dict:
+    """Return evaluation comparison metrics, confusion matrices, and ROC/PR curves for all models."""
+    try:
+        return get_all_models_analytics(registry=registry)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Model analytics computation failed: {exc}") from exc
+
+
+@app.get("/analytics/models/{model_name}", tags=["Analytics"])
+def single_model_analytics(
+    model_name: str,
+    registry: ModelRegistry = Depends(get_registry),
+) -> dict:
+    """Return detailed evaluation metrics, confusion matrix, and ROC/PR curves for one model."""
+    try:
+        return get_single_model_analytics(model_name=model_name, registry=registry)
+    except ModelNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ModelLoadError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Model analytics failed: {exc}") from exc
+
+
+@app.get("/analytics/models/{model_name}/confusion-matrix", tags=["Analytics"])
+def model_confusion_matrix(
+    model_name: str,
+    registry: ModelRegistry = Depends(get_registry),
+) -> dict:
+    """Return saved train/test confusion matrices and derived rates for a model."""
+    try:
+        return get_model_confusion_matrix_analytics(model_name=model_name, registry=registry)
+    except ModelNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ModelLoadError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
