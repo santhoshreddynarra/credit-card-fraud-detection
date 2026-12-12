@@ -8,7 +8,7 @@ from app.main import app
 
 
 class TestMlServiceHealth(unittest.IsolatedAsyncioTestCase):
-    """Verify Phase 1 health endpoint and Kaggle feature schema invariants."""
+    """Verify health endpoint contract and Kaggle feature schema invariants."""
 
     async def test_health_endpoint_returns_ok(self) -> None:
         transport = httpx.ASGITransport(app=app)
@@ -19,8 +19,10 @@ class TestMlServiceHealth(unittest.IsolatedAsyncioTestCase):
         payload = response.json()
         self.assertEqual(payload["status"], "ok")
         self.assertEqual(payload["service"], "fraudshield-ml-service")
-        self.assertFalse(payload["models_loaded"])
-        self.assertEqual(payload["available_models"], [])
+        self.assertIsInstance(payload["models_loaded"], bool)
+        self.assertIsInstance(payload["available_models"], list)
+        self.assertEqual(payload["ml_service_available"], len(payload["available_models"]) > 0)
+        self.assertEqual(payload["models_loaded"], len(payload["available_models"]) > 0)
         self.assertEqual(payload["expected_feature_count"], 30)
         self.assertTrue(payload["target_column_excluded_from_input"])
 
