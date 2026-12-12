@@ -6,37 +6,35 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 const LOCALHOST_URL_REGEX = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i;
 const nodeEnv = process.env.NODE_ENV || 'development';
 
+const PRODUCTION_FRONTEND_ORIGINS = [
+  'https://client-i15khlx1q-santhoshreddynarra45-3425s-projects.vercel.app',
+  'https://client-taupe-seven-57.vercel.app',
+  'https://client-santhoshreddynarra45-3425s-projects.vercel.app',
+  'https://client-git-main-santhoshreddynarra45-3425s-projects.vercel.app'
+];
+
+const DEV_FRONTEND_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+
 const isLocalhostUrl = (url) => LOCALHOST_URL_REGEX.test(String(url || '').trim());
 
 const parseAllowedOrigins = (rawClientUrl, environment) => {
-  const devDefaults = ['http://localhost:5173', 'http://127.0.0.1:5173'];
   const configured = (rawClientUrl || '')
     .split(',')
     .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
   if (environment === 'production') {
-    return Array.from(new Set(configured.filter((origin) => !isLocalhostUrl(origin))));
+    const safeConfigured = configured.filter((origin) => !isLocalhostUrl(origin));
+    return Array.from(new Set([...PRODUCTION_FRONTEND_ORIGINS, ...safeConfigured]));
   }
 
-  return Array.from(new Set([...configured, ...devDefaults]));
+  return Array.from(new Set([...configured, ...DEV_FRONTEND_ORIGINS]));
 };
 
-const patternToRegex = (pattern) => {
-  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[a-z0-9-]+');
-  return new RegExp(`^${escaped}$`, 'i');
-};
-
-const isOriginAllowed = (origin, allowedPatterns = []) => {
+const isOriginAllowed = (origin, allowedOrigins = []) => {
   if (!origin) return true;
   const normalized = String(origin).trim().replace(/\/+$/, '');
-  return allowedPatterns.some((pattern) => {
-    if (!pattern) return false;
-    if (pattern.includes('*')) {
-      return patternToRegex(pattern).test(normalized);
-    }
-    return normalized === pattern;
-  });
+  return allowedOrigins.includes(normalized);
 };
 
 const resolveMlServiceConfig = (rawUrl, environment) => {
@@ -86,6 +84,8 @@ const env = {
   predictRateLimitWindowMs: Number(process.env.PREDICT_RATE_LIMIT_WINDOW_MS) || 60000,
   predictRateLimitMax: Number(process.env.PREDICT_RATE_LIMIT_MAX) || 60,
   batchRateLimitMax: Number(process.env.BATCH_RATE_LIMIT_MAX) || 20,
+  PRODUCTION_FRONTEND_ORIGINS,
+  DEV_FRONTEND_ORIGINS,
   isOriginAllowed,
   isLocalhostUrl,
   parseAllowedOrigins,

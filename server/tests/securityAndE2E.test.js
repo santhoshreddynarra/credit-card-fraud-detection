@@ -126,24 +126,54 @@ test('Rate limiter middleware enforces maxRequests and returns 429 with Retry-Af
   assert.equal(r3.headers.get('x-ratelimit-remaining'), '0');
 });
 
-test('Production origin matching and ML URL validation reject localhost fallbacks cleanly', async (t) => {
+test('Explicit CORS origin allowlist, OPTIONS preflight methods/headers, and production ML URL guard', async (t) => {
   const prodOrigins = env.parseAllowedOrigins(
-    'https://client-taupe-seven-57.vercel.app/, https://client-*-santhoshreddynarra45-3425s-projects.vercel.app, http://localhost:5173',
+    'https://client-i15khlx1q-santhoshreddynarra45-3425s-projects.vercel.app/, http://localhost:5173',
     'production'
   );
   assert.equal(prodOrigins.includes('http://localhost:5173'), false);
   assert.equal(
-    env.isOriginAllowed('https://client-taupe-seven-57.vercel.app', prodOrigins),
-    true
-  );
-  assert.equal(
     env.isOriginAllowed(
-      'https://client-56yhoh198-santhoshreddynarra45-3425s-projects.vercel.app',
+      'https://client-i15khlx1q-santhoshreddynarra45-3425s-projects.vercel.app',
       prodOrigins
     ),
     true
   );
+  assert.equal(env.isOriginAllowed('https://client-taupe-seven-57.vercel.app', prodOrigins), true);
   assert.equal(env.isOriginAllowed('https://evil.vercel.app', prodOrigins), false);
+
+  // Verify OPTIONS preflight returns 204 and GET returns exact single Access-Control-Allow-Origin
+  const origAllowed = env.allowedOrigins;
+  env.allowedOrigins.push('https://client-i15khlx1q-santhoshreddynarra45-3425s-projects.vercel.app');
+  const { server, baseUrl } = await startExpress();
+  t.after(async () => {
+    const idx = env.allowedOrigins.indexOf(
+      'https://client-i15khlx1q-santhoshreddynarra45-3425s-projects.vercel.app'
+    );
+    if (idx >= 0) env.allowedOrigins.splice(idx, 1);
+    await closeServer(server);
+  });
+
+  const targetOrigin = 'https://client-i15khlx1q-santhoshreddynarra45-3425s-projects.vercel.app';
+  const preflight = await fetch(`${baseUrl}/api/health`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: targetOrigin,
+      'Access-Control-Request-Method': 'PATCH',
+      'Access-Control-Request-Headers': 'Content-Type, Authorization'
+    }
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), targetOrigin);
+  assert.equal(preflight.headers.get('access-control-allow-credentials'), null);
+  assert.match(preflight.headers.get('access-control-allow-methods') || '', /GET,POST,PUT,PATCH,DELETE,OPTIONS/);
+  assert.match(preflight.headers.get('access-control-allow-headers') || '', /Content-Type,Authorization/i);
+
+  const getRes = await fetch(`${baseUrl}/api/health`, {
+    headers: { Origin: targetOrigin }
+  });
+  assert.equal(getRes.status, 200);
+  assert.equal(getRes.headers.get('access-control-allow-origin'), targetOrigin);
 
   const prodMissingMl = env.resolveMlServiceConfig('', 'production');
   assert.equal(prodMissingMl.configured, false);
