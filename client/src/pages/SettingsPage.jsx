@@ -16,7 +16,8 @@ const SettingsPage = () => {
         <div>
           <h2 className="page-intro-title">Configuration & Diagnostics</h2>
           <p className="page-intro-desc">
-            Environment wiring, backend service status, and demonstration risk thresholds.
+            Environment wiring, backend service status, security guardrails, and demonstration risk
+            thresholds.
           </p>
         </div>
       </div>
@@ -41,21 +42,27 @@ const SettingsPage = () => {
 
       <section className="grid-2" style={{ marginTop: '1.25rem' }}>
         <article className="card">
-          <h2 className="card-title">Frontend API Wiring</h2>
+          <h2 className="card-title">Service Architecture & Deployment Targets</h2>
           <p className="card-subtitle">
-            React communicates exclusively with the Express REST gateway.
+            React communicates exclusively with the Express REST gateway; FastAPI remains internal.
           </p>
           <div className="model-metric-pills">
             <div className="mini-metric">
               <div className="mini-metric-label">Express Base URL</div>
-              <div className="mini-metric-value" style={{ fontSize: '0.88rem' }}>
+              <div className="mini-metric-value" style={{ fontSize: '0.84rem' }}>
                 <code>{API_BASE_URL}</code>
               </div>
             </div>
             <div className="mini-metric">
               <div className="mini-metric-label">Active Model</div>
-              <div className="mini-metric-value" style={{ fontSize: '0.88rem' }}>
+              <div className="mini-metric-value" style={{ fontSize: '0.84rem' }}>
                 {selectedModelSummary?.display_name || selectedModel || 'None'}
+              </div>
+            </div>
+            <div className="mini-metric">
+              <div className="mini-metric-label">Deployment Stack</div>
+              <div className="mini-metric-value" style={{ fontSize: '0.84rem' }}>
+                Vercel &bull; Render &bull; Atlas
               </div>
             </div>
           </div>

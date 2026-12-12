@@ -3,30 +3,42 @@ import { Activity, Percent, ShieldAlert, ShieldCheck } from 'lucide-react';
 
 const formatInt = (num) => (typeof num === 'number' ? num.toLocaleString() : 'Unavailable');
 
-const DatasetStatsGrid = ({ splitSummary, loading = false }) => {
+const DatasetStatsGrid = ({ datasetOverview = null, splitSummary = null, loading = false }) => {
   const trainLegit = splitSummary?.train_class_distribution?.['0'];
   const trainFraud = splitSummary?.train_class_distribution?.['1'];
   const testLegit = splitSummary?.test_class_distribution?.['0'];
   const testFraud = splitSummary?.test_class_distribution?.['1'];
 
-  const hasCounts =
+  const hasOverview = typeof datasetOverview?.total_transactions === 'number';
+  const hasSplitCounts =
     typeof trainLegit === 'number' &&
     typeof trainFraud === 'number' &&
     typeof testLegit === 'number' &&
     typeof testFraud === 'number';
 
-  const legitimateCount = hasCounts ? trainLegit + testLegit : null;
-  const fraudCount = hasCounts ? trainFraud + testFraud : null;
-  const totalTransactions = hasCounts ? legitimateCount + fraudCount : null;
-  const fraudPercent =
-    hasCounts && totalTransactions > 0
-      ? `${((fraudCount / totalTransactions) * 100).toFixed(4)}%`
-      : 'Unavailable';
+  let totalTransactions = null;
+  let legitimateCount = null;
+  let fraudCount = null;
+  let fraudPercent = 'Unavailable';
 
-  const rawRowsNote =
-    typeof splitSummary?.raw_rows === 'number'
+  if (hasOverview) {
+    totalTransactions = datasetOverview.total_transactions;
+    legitimateCount = datasetOverview.legitimate_transactions;
+    fraudCount = datasetOverview.fraudulent_transactions;
+    fraudPercent = `${datasetOverview.fraud_percentage}%`;
+  } else if (hasSplitCounts) {
+    legitimateCount = trainLegit + testLegit;
+    fraudCount = trainFraud + testFraud;
+    totalTransactions = legitimateCount + fraudCount;
+    fraudPercent =
+      totalTransactions > 0 ? `${((fraudCount / totalTransactions) * 100).toFixed(4)}%` : 'Unavailable';
+  }
+
+  const rawRowsNote = hasOverview
+    ? `${datasetOverview.deduplicated_total.toLocaleString()} unique (${datasetOverview.duplicate_rows.toLocaleString()} duplicates)`
+    : typeof splitSummary?.raw_rows === 'number'
       ? `${splitSummary.raw_rows.toLocaleString()} raw rows (${(splitSummary.duplicates_removed || 0).toLocaleString()} duplicates removed)`
-      : 'Waiting for model metadata from backend API';
+      : 'Waiting for dataset metadata from backend API';
 
   return (
     <section className="kpi-grid" aria-label="Dataset Transaction Statistics">
@@ -37,9 +49,7 @@ const DatasetStatsGrid = ({ splitSummary, loading = false }) => {
             <Activity size={17} />
           </span>
         </div>
-        <div className="kpi-value">
-          {loading ? '...' : formatInt(totalTransactions)}
-        </div>
+        <div className="kpi-value">{loading ? '...' : formatInt(totalTransactions)}</div>
         <div className="kpi-note">{rawRowsNote}</div>
       </article>
 
@@ -50,13 +60,11 @@ const DatasetStatsGrid = ({ splitSummary, loading = false }) => {
             <ShieldCheck size={17} />
           </span>
         </div>
-        <div className="kpi-value green">
-          {loading ? '...' : formatInt(legitimateCount)}
-        </div>
+        <div className="kpi-value green">{loading ? '...' : formatInt(legitimateCount)}</div>
         <div className="kpi-note">
-          {hasCounts
-            ? `Train: ${trainLegit.toLocaleString()} • Test: ${testLegit.toLocaleString()}`
-            : 'Requires /api/models/:modelName/metrics'}
+          {hasSplitCounts
+            ? `Split (unique): Train ${trainLegit.toLocaleString()} • Test ${testLegit.toLocaleString()}`
+            : 'Class 0 transactions'}
         </div>
       </article>
 
@@ -67,13 +75,11 @@ const DatasetStatsGrid = ({ splitSummary, loading = false }) => {
             <ShieldAlert size={17} />
           </span>
         </div>
-        <div className="kpi-value red">
-          {loading ? '...' : formatInt(fraudCount)}
-        </div>
+        <div className="kpi-value red">{loading ? '...' : formatInt(fraudCount)}</div>
         <div className="kpi-note">
-          {hasCounts
-            ? `Train: ${trainFraud.toLocaleString()} • Test: ${testFraud.toLocaleString()}`
-            : 'Requires /api/models/:modelName/metrics'}
+          {hasSplitCounts
+            ? `Split (unique): Train ${trainFraud.toLocaleString()} • Test ${testFraud.toLocaleString()}`
+            : 'Class 1 transactions'}
         </div>
       </article>
 
@@ -85,7 +91,11 @@ const DatasetStatsGrid = ({ splitSummary, loading = false }) => {
           </span>
         </div>
         <div className="kpi-value">{loading ? '...' : fraudPercent}</div>
-        <div className="kpi-note">Severe minority class imbalance ratio</div>
+        <div className="kpi-note">
+          {hasOverview
+            ? `Imbalance ratio: ${datasetOverview.imbalance_ratio} : 1`
+            : 'Severe minority class imbalance ratio'}
+        </div>
       </article>
     </section>
   );

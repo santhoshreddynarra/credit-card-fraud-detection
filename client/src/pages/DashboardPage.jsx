@@ -60,7 +60,11 @@ const DashboardPage = () => {
 
       <ModelSelector />
 
-      <DatasetStatsGrid splitSummary={splitSummary} loading={loadingMetrics} />
+      <DatasetStatsGrid
+        datasetOverview={datasetAnalytics?.overview || null}
+        splitSummary={splitSummary}
+        loading={loadingMetrics && !datasetAnalytics}
+      />
 
       <section className="grid-2" aria-label="Primary Fraud Analytics Charts">
         <ClassDistributionChart splitSummary={splitSummary} />
