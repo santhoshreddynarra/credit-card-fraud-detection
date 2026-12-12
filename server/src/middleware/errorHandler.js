@@ -1,15 +1,13 @@
-/**
- * Centralized Express Error Handling Middleware.
- */
-const errorHandler = (err, req, res, next) => {
-  console.error(`[Error] ${req.method} ${req.originalUrl}: ${err.message}`);
+const env = require('../config/env');
+const { sendError } = require('../utils/apiResponse');
 
-  const statusCode = err.statusCode || res.statusCode !== 200 ? (err.statusCode || res.statusCode) : 500;
-  
-  res.status(statusCode >= 400 && statusCode < 600 ? statusCode : 500).json({
-    success: false,
-    message: err.message || 'Internal Server Error'
-  });
+// eslint-disable-next-line no-unused-vars
+const errorHandler = (err, req, res, next) => {
+  const statusCode = err.statusCode || 500;
+  const message = err.message || 'Internal server error';
+  const details = env.nodeEnv === 'development' ? err.stack : null;
+
+  return sendError(res, statusCode, message, details);
 };
 
 module.exports = errorHandler;

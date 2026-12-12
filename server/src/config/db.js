@@ -1,38 +1,71 @@
 const mongoose = require('mongoose');
+const env = require('./env');
 
-let mongoMemoryServer = null;
+const READY_STATE_LABELS = {
+  0: 'disconnected',
+  1: 'connected',
+  2: 'connecting',
+  3: 'disconnecting'
+};
+
+let lastConnectionError = null;
+
+const isUriConfigured = () => {
+  if (!env.mongodbUri) {
+    return false;
+  }
+  return !env.mongodbUri.includes('your_mongodb_connection_string');
+};
 
 const connectDB = async () => {
-  const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/credit_card_fraud';
+  if (!isUriConfigured()) {
+    lastConnectionError = 'MONGODB_URI is not configured.';
+    console.warn('[MongoDB] MONGODB_URI is not configured. Running without active database connection.');
+    return false;
+  }
 
   try {
-    // Attempt standard connection
-    await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 3000
+    await mongoose.connect(env.mongodbUri, {
+      serverSelectionTimeoutMS: 5000
     });
-    console.log(`[MongoDB] Connected successfully to: ${uri}`);
-  } catch (err) {
-    console.warn(`[MongoDB] Could not connect to primary URI (${uri}): ${err.message}`);
-    console.log('[MongoDB] Starting in-memory MongoDB server as fallback for development...');
-
-    try {
-      const { MongoMemoryServer } = require('mongodb-memory-server');
-      mongoMemoryServer = await MongoMemoryServer.create();
-      const memoryUri = mongoMemoryServer.getUri();
-
-      await mongoose.connect(memoryUri);
-      console.log(`[MongoDB] Connected to in-memory MongoDB database: ${memoryUri}`);
-    } catch (memErr) {
-      console.error(`[MongoDB] In-memory server fallback failed: ${memErr.message}`);
-    }
+    lastConnectionError = null;
+    console.log(`[MongoDB] Connected to database: ${mongoose.connection.name}`);
+    return true;
+  } catch (error) {
+    lastConnectionError = error.message;
+    console.error(`[MongoDB] Connection failed: ${error.message}`);
+    return false;
   }
 };
 
 const disconnectDB = async () => {
-  await mongoose.disconnect();
-  if (mongoMemoryServer) {
-    await mongoMemoryServer.stop();
+  if (mongoose.connection.readyState !== 0) {
+    await mongoose.disconnect();
   }
 };
 
-module.exports = { connectDB, disconnectDB };
+const getDatabaseStatus = () => {
+  const configured = isUriConfigured();
+  const readyState = mongoose.connection.readyState;
+
+  if (!configured) {
+    return {
+      configured: false,
+      status: 'not_configured',
+      error: lastConnectionError
+    };
+  }
+
+  return {
+    configured: true,
+    status: READY_STATE_LABELS[readyState] || 'unknown',
+    databaseName: readyState === 1 ? mongoose.connection.name : null,
+    error: readyState === 1 ? null : lastConnectionError
+  };
+};
+
+module.exports = {
+  connectDB,
+  disconnectDB,
+  getDatabaseStatus
+};
