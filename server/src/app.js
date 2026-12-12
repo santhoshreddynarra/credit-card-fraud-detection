@@ -4,28 +4,41 @@ const env = require('./config/env');
 const apiRoutes = require('./routes');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
+const securityHeaders = require('./middleware/securityHeaders');
 
 const app = express();
+
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(securityHeaders);
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || env.allowedOrigins.includes(origin)) {
+      if (!origin) {
         return callback(null, true);
       }
-      return callback(new Error(`Origin ${origin} is not allowed by CORS`));
+      const normalizedOrigin = origin.replace(/\/+$/, '');
+      if (env.allowedOrigins.includes(normalizedOrigin)) {
+        return callback(null, true);
+      }
+      const err = new Error(`Origin ${origin} is not allowed by CORS`);
+      err.statusCode = 403;
+      return callback(err);
     },
-    credentials: true
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'X-Submission-Id'],
+    credentials: false
   })
 );
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '6mb' }));
 
 app.get('/', (req, res) => {
   res.status(200).json({
     success: true,
     service: 'fraudshield-backend',
-    phase: 'phase-1-foundation',
+    version: '1.0.0',
     healthEndpoint: '/api/health'
   });
 });

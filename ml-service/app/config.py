@@ -1,6 +1,7 @@
 """Configuration and dataset schema constants for the FraudShield ML service."""
 
 import os
+import re
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -11,12 +12,16 @@ load_dotenv(BASE_DIR / ".env")
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "5000"))
 ENV = os.getenv("ENV", "development")
+ML_SERVICE_API_KEY = os.getenv("ML_SERVICE_API_KEY", "").strip()
+MODEL_NAME_PATTERN = re.compile(r"^[a-z0-9_]{1,64}$")
 
 # CORS origins permitted to call the ML service (typically the Express backend)
-_raw_origins = os.getenv(
-    "ALLOWED_ORIGINS",
-    "http://localhost:8000,http://127.0.0.1:8000",
+_default_origins = (
+    ""
+    if ENV == "production"
+    else "http://localhost:8000,http://127.0.0.1:8000"
 )
+_raw_origins = os.getenv("ALLOWED_ORIGINS", _default_origins)
 ALLOWED_ORIGINS = [origin.strip() for origin in _raw_origins.split(",") if origin.strip()]
 
 # Data and artifact paths

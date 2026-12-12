@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Filter } from 'lucide-react';
-import { buildBatchExportCsv } from '../../utils/csvHelper';
+import { buildBatchExportCsv, sanitizeExportFileName } from '../../utils/csvHelper';
 import StatusBadge from '../common/StatusBadge';
 import EmptyStateCard from '../common/EmptyStateCard';
 
@@ -49,8 +49,9 @@ const BatchPredictionResults = ({ batchResult, uploadedTransactions }) => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    const baseName = (batchResult.fileName || 'batch').replace(/\.csv$/i, '');
-    link.download = `${baseName}_${batchResult.model_name}_predictions.csv`;
+    const baseName = sanitizeExportFileName((batchResult.fileName || 'batch').replace(/\.csv$/i, ''));
+    const safeModel = sanitizeExportFileName(batchResult.model_name);
+    link.download = `${baseName}_${safeModel}_predictions.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

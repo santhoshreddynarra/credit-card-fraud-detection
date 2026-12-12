@@ -1,12 +1,17 @@
 const axios = require('axios');
 const env = require('../config/env');
 
+const defaultHeaders = {
+  'Content-Type': 'application/json'
+};
+if (env.mlServiceApiKey) {
+  defaultHeaders['X-Internal-Api-Key'] = env.mlServiceApiKey;
+}
+
 const mlClient = axios.create({
   baseURL: env.mlServiceUrl,
   timeout: env.mlServiceTimeoutMs,
-  headers: {
-    'Content-Type': 'application/json'
-  }
+  headers: defaultHeaders
 });
 
 const extractFastApiMessage = (data, fallback) => {
@@ -42,6 +47,9 @@ const translateMlError = (error, defaultContext) => {
 
   if (status === 422 || status === 400) {
     err.statusCode = 400;
+  } else if (status === 401 || status === 403) {
+    err.statusCode = 502;
+    err.message = 'Express gateway failed authentication with internal ML service.';
   } else if (status === 404) {
     err.statusCode = 404;
   } else if (status === 503) {
@@ -55,10 +63,6 @@ const translateMlError = (error, defaultContext) => {
   return err;
 };
 
-/**
- * Probes the FastAPI ML service health endpoint.
- * Never throws; returns structured connectivity status for /api/health.
- */
 const checkMlHealth = async () => {
   try {
     const response = await mlClient.get('/health');
@@ -109,7 +113,9 @@ const predictSingle = async (payload) => {
 
 const predictBatch = async (payload) => {
   try {
-    const response = await mlClient.post('/predict/batch', payload);
+    const response = await mlClient.post('/predict/batch', payload, {
+      timeout: env.mlServiceBatchTimeoutMs
+    });
     return response.data;
   } catch (error) {
     throw translateMlError(error, 'Batch transaction prediction failed.');

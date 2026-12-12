@@ -1,3 +1,4 @@
+const path = require('path');
 const BatchUpload = require('../models/BatchUpload');
 const Prediction = require('../models/Prediction');
 const { getDatabaseStatus } = require('../config/db');
@@ -118,10 +119,11 @@ const runBatchPrediction = async (body, submissionKey = null) => {
     inferredBytes = Buffer.byteLength(JSON.stringify(transactions), 'utf8');
   }
 
-  const fileName =
+  const rawFileName =
     typeof body.fileName === 'string' && body.fileName.trim()
-      ? body.fileName.trim().slice(0, 200)
+      ? path.basename(body.fileName.trim()).replace(/[^a-zA-Z0-9._-]/g, '_')
       : 'batch_upload.csv';
+  const fileName = (rawFileName || 'batch_upload.csv').slice(0, 200);
 
   const fileSizeBytes =
     typeof body.fileSizeBytes === 'number' && body.fileSizeBytes >= 0

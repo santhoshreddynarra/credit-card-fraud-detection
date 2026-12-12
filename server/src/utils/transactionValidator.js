@@ -1,4 +1,4 @@
-const { DATASET_FEATURES, TARGET_COLUMN } = require('../utils/constants');
+const { DATASET_FEATURES, MODEL_NAME_REGEX, TARGET_COLUMN } = require('../utils/constants');
 
 const createValidationError = (message, validationErrors = null) => {
   const error = new Error(message);
@@ -14,7 +14,13 @@ const extractModelName = (body) => {
   if (typeof raw !== 'string' || !raw.trim()) {
     throw createValidationError('model_name is required and must be a non-empty string.');
   }
-  return raw.trim();
+  const trimmed = raw.trim();
+  if (!MODEL_NAME_REGEX.test(trimmed)) {
+    throw createValidationError(
+      'Invalid model_name format. Allowed characters: lowercase letters, digits, underscores.'
+    );
+  }
+  return trimmed;
 };
 
 const extractAndValidateFeatures = (rawRecord, rowLabel = 'Transaction', rowNumber = null) => {

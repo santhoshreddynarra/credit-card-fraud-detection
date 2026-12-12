@@ -176,6 +176,23 @@ export const generateCsvTemplateContent = () => {
   return `${header}\n${sampleRow}\n`;
 };
 
+const sanitizeCsvCell = (value) => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : '';
+  }
+  const str = String(value ?? '');
+  const escaped = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  if (/[",\n\r]/.test(escaped)) {
+    return `"${escaped.replace(/"/g, '""')}"`;
+  }
+  return escaped;
+};
+
+export const sanitizeExportFileName = (fileName) => {
+  const cleaned = String(fileName || 'batch').replace(/[^a-zA-Z0-9._-]/g, '_');
+  return cleaned || 'batch';
+};
+
 export const buildBatchExportCsv = (transactions, predictions, modelName) => {
   const outputHeaders = [
     ...REQUIRED_TRANSACTION_FEATURES,
@@ -189,15 +206,15 @@ export const buildBatchExportCsv = (transactions, predictions, modelName) => {
   const lines = [outputHeaders.join(',')];
   predictions.forEach((pred, idx) => {
     const tx = transactions[pred.row_index ?? idx] || {};
-    const featureCells = REQUIRED_TRANSACTION_FEATURES.map((col) => tx[col] ?? '');
+    const featureCells = REQUIRED_TRANSACTION_FEATURES.map((col) => sanitizeCsvCell(tx[col] ?? ''));
     const label = pred.prediction === 1 ? 'Fraudulent' : 'Legitimate';
     const rowCells = [
       ...featureCells,
-      pred.prediction,
-      label,
-      pred.fraud_probability,
-      pred.risk_level,
-      modelName
+      sanitizeCsvCell(pred.prediction),
+      sanitizeCsvCell(label),
+      sanitizeCsvCell(pred.fraud_probability),
+      sanitizeCsvCell(pred.risk_level),
+      sanitizeCsvCell(modelName)
     ];
     lines.push(rowCells.join(','));
   });

@@ -12,8 +12,11 @@ const RISK_LEVELS = {
   HIGH: 'HIGH'
 };
 
+const MODEL_NAME_REGEX = /^[a-z0-9_]{1,64}$/;
+
 module.exports = {
   DATASET_FEATURES,
   TARGET_COLUMN,
-  RISK_LEVELS
+  RISK_LEVELS,
+  MODEL_NAME_REGEX
 };
