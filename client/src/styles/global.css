@@ -13,6 +13,7 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
+  font-size: 15px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -22,17 +23,22 @@ a {
   text-decoration: none;
 }
 
-button {
+button,
+select,
+input {
   font-family: inherit;
+}
+
+button {
   cursor: pointer;
 }
 
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.875em;
-  background-color: var(--bg-surface-elevated);
+  font-size: 0.85em;
+  background-color: var(--bg-subtle);
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
   padding: 0.1rem 0.35rem;
-  color: var(--accent-primary);
+  color: var(--accent-blue);
 }

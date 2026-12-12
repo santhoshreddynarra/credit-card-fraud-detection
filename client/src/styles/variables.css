@@ -1,32 +1,52 @@
 :root {
-  --bg-canvas: #090d16;
-  --bg-surface: #111827;
-  --bg-surface-elevated: #172033;
-  --bg-surface-hover: #1e293b;
+  /* Dark navy sidebar palette */
+  --sidebar-bg: #0b1324;
+  --sidebar-surface: #111c33;
+  --sidebar-border: #1e293b;
+  --sidebar-text: #cbd5e1;
+  --sidebar-text-muted: #94a3b8;
+  --sidebar-active-bg: rgba(37, 99, 235, 0.22);
+  --sidebar-active-text: #ffffff;
+  --sidebar-active-border: #3b82f6;
 
-  --border-subtle: #1f2937;
-  --border-strong: #334155;
+  /* Clean light dashboard surface */
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
 
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
   --text-muted: #64748b;
 
-  --accent-primary: #38bdf8;
-  --accent-primary-dim: rgba(56, 189, 248, 0.12);
-  --accent-secondary: #818cf8;
+  /* Semantic fintech accents */
+  --accent-blue: #2563eb;
+  --accent-blue-hover: #1d4ed8;
+  --accent-blue-soft: #eff6ff;
 
-  --status-ok: #34d399;
-  --status-ok-bg: rgba(52, 211, 153, 0.12);
-  --status-warn: #fbbf24;
-  --status-warn-bg: rgba(251, 191, 36, 0.12);
-  --status-error: #f87171;
-  --status-error-bg: rgba(248, 113, 113, 0.12);
-  --status-neutral: #94a3b8;
-  --status-neutral-bg: rgba(148, 163, 184, 0.12);
+  --legit-green: #16a34a;
+  --legit-green-soft: #dcfce7;
+  --legit-green-border: #bbf7d0;
+
+  --fraud-red: #dc2626;
+  --fraud-red-soft: #fee2e2;
+  --fraud-red-border: #fecaca;
+
+  --warn-amber: #d97706;
+  --warn-amber-soft: #fef3c7;
+  --warn-amber-border: #fde68a;
+
+  --neutral-slate: #475569;
+  --neutral-slate-soft: #f1f5f9;
 
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 14px;
-  --sidebar-width: 260px;
+  --radius-lg: 12px;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --sidebar-width: 256px;
+  --sidebar-collapsed-width: 76px;
+  --topbar-height: 64px;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
