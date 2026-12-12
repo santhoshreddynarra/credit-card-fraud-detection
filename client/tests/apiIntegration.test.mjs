@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+
+import apiClient from '../src/services/api.js';
+import { fetchSystemHealth } from '../src/services/healthService.js';
+import { fetchModelMetrics, fetchModels } from '../src/services/modelService.js';
+import { fetchPredictionHistory } from '../src/services/predictionService.js';
+
+const startStubBackend = () =>
+  new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      res.setHeader('Content-Type', 'application/json');
+
+      if (req.url === '/api/health') {
+        res.end(JSON.stringify({ success: true, status: 'ok', mlService: { status: 'connected' } }));
+        return;
+      }
+
+      if (req.url === '/api/models') {
+        res.end(
+          JSON.stringify({
+            success: true,
+            totalModels: 2,
+            models: [
+              { model_name: 'logistic_regression', display_name: 'Logistic Regression', available: true },
+              { model_name: 'xgboost', display_name: 'XGBoost Classifier', available: true }
+            ],
+            loadErrors: { random_forest: 'Simulated missing artifact' }
+          })
+        );
+        return;
+      }
+
+      if (req.url === '/api/models/xgboost/metrics') {
+        res.end(
+          JSON.stringify({
+            success: true,
+            model: {
+              model_name: 'xgboost',
+              display_name: 'XGBoost Classifier',
+              metrics: { test_metrics: { pr_auc: 0.829049 } }
+            }
+          })
+        );
+        return;
+      }
+
+      if (req.url?.startsWith('/api/predictions')) {
+        res.end(JSON.stringify({ success: true, data: [], total: 0 }));
+        return;
+      }
+
+      res.statusCode = 404;
+      res.end(JSON.stringify({ success: false, message: 'Not found' }));
+    });
+
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      resolve({ server, baseUrl: `http://127.0.0.1:${port}` });
+    });
+  });
+
+const closeServer = (server) => new Promise((resolve) => server.close(() => resolve()));
+
+test('Frontend API service modules integrate with Express endpoints and propagate errors', async (t) => {
+  const { server, baseUrl } = await startStubBackend();
+  const originalBaseUrl = apiClient.defaults.baseURL;
+  apiClient.defaults.baseURL = baseUrl;
+
+  t.after(async () => {
+    apiClient.defaults.baseURL = originalBaseUrl;
+    await closeServer(server);
+  });
+
+  const health = await fetchSystemHealth();
+  assert.equal(health.status, 'ok');
+  assert.equal(health.mlService.status, 'connected');
+
+  const modelsRes = await fetchModels();
+  assert.equal(modelsRes.totalModels, 2);
+  assert.equal(modelsRes.models[1].model_name, 'xgboost');
+  assert.equal(modelsRes.loadErrors.random_forest, 'Simulated missing artifact');
+
+  const metricsRes = await fetchModelMetrics('xgboost');
+  assert.equal(metricsRes.model.model_name, 'xgboost');
+  assert.equal(metricsRes.model.metrics.test_metrics.pr_auc, 0.829049);
+
+  const historyRes = await fetchPredictionHistory(10);
+  assert.deepEqual(historyRes.data, []);
+
+  // Verify 404 from backend surfaces cleanly to callers
+  await assert.rejects(() => fetchModelMetrics('unknown_model'), (err) => {
+    assert.equal(err.response?.status, 404);
+    return true;
+  });
+});

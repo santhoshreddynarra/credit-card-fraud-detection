@@ -1,4 +1,4 @@
-import apiClient from './api';
+import apiClient from './api.js';
 
 export const fetchModels = async () => {
   const response = await apiClient.get('/api/models');
