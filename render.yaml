@@ -15,6 +15,8 @@ services:
         sync: false
       - key: ARTIFACTS_DIR
         value: app/artifacts
+      - key: ARTIFACTS_BUNDLE_URL
+        sync: false
       - key: DATA_DIR
         value: data
       - key: DATASET_PATH

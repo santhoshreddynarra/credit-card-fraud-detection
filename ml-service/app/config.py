@@ -39,6 +39,7 @@ ARTIFACTS_DIR = Path(os.getenv("ARTIFACTS_DIR", str(BASE_DIR / "app" / "artifact
 if not ARTIFACTS_DIR.is_absolute():
     ARTIFACTS_DIR = BASE_DIR / ARTIFACTS_DIR
 
+ARTIFACTS_BUNDLE_URL = os.getenv("ARTIFACTS_BUNDLE_URL", "").strip()
 METRICS_DIR = ARTIFACTS_DIR / "metrics"
 
 # Kaggle Credit Card Fraud Detection dataset schema (mlg-ulb/creditcardfraud)

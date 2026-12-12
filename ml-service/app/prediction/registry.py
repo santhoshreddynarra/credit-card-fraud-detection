@@ -1,14 +1,17 @@
 """Centralized model registry for discovering, validating, and loading saved ML artifacts."""
 
+import io
 import json
 import logging
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import httpx
 import joblib
 
-from app.config import ARTIFACTS_DIR, MODEL_DISPLAY_NAMES
+from app.config import ARTIFACTS_BUNDLE_URL, ARTIFACTS_DIR, MODEL_DISPLAY_NAMES
 
 logger = logging.getLogger(__name__)
 
@@ -36,11 +39,56 @@ class LoadedModelBundle:
 class ModelRegistry:
     """Discovers and caches validated model pipelines from the artifacts directory."""
 
-    def __init__(self, artifacts_dir: Optional[Path] = None) -> None:
+    def __init__(
+        self,
+        artifacts_dir: Optional[Path] = None,
+        bundle_url: Optional[str] = None,
+    ) -> None:
         self.artifacts_dir = Path(artifacts_dir) if artifacts_dir is not None else ARTIFACTS_DIR
+        self.bundle_url = bundle_url if bundle_url is not None else ARTIFACTS_BUNDLE_URL
         self._models: Dict[str, LoadedModelBundle] = {}
         self._load_errors: Dict[str, str] = {}
+        self._bootstrap_attempted = False
         self.refresh()
+
+    @staticmethod
+    def _extract_bundle_safely(archive_bytes: bytes, dest_dir: Path) -> None:
+        """Extract a model artifact zip archive after validating all paths against zip-slip."""
+        resolved_dest = dest_dir.resolve()
+        resolved_dest.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
+            for member in zf.infolist():
+                target = (resolved_dest / member.filename).resolve()
+                if not target.is_relative_to(resolved_dest):
+                    raise ValueError(f"Unsafe path in artifact bundle: {member.filename}")
+                if member.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(member) as src, open(target, "wb") as dst:
+                        dst.write(src.read())
+
+    def _maybe_bootstrap_artifacts(self) -> None:
+        """Optionally download a hosted zip of trained artifacts if artifacts_dir has no models."""
+        if self._bootstrap_attempted or not self.bundle_url:
+            return
+        self._bootstrap_attempted = True
+
+        if not self.bundle_url.lower().startswith(("https://", "http://")):
+            self._load_errors["_bundle"] = "ARTIFACTS_BUNDLE_URL must start with https:// or http://"
+            return
+
+        try:
+            with httpx.Client(timeout=60.0, follow_redirects=True) as client:
+                response = client.get(self.bundle_url)
+                response.raise_for_status()
+                content = response.content
+            if len(content) > 30 * 1024 * 1024:
+                raise ValueError("Artifact bundle exceeds 30 MB safety limit.")
+            self._extract_bundle_safely(content, self.artifacts_dir)
+        except Exception as exc:
+            logger.warning("Failed bootstrapping artifacts bundle: %s", exc)
+            self._load_errors["_bundle"] = f"Failed to fetch ARTIFACTS_BUNDLE_URL: {exc}"
 
     def refresh(self) -> None:
         """Scan artifacts_dir and load only valid, intact model bundles."""
@@ -48,7 +96,19 @@ class ModelRegistry:
         self._load_errors.clear()
 
         if not self.artifacts_dir.exists():
-            return
+            self._maybe_bootstrap_artifacts()
+            if not self.artifacts_dir.exists():
+                self._load_errors.setdefault(
+                    "_artifacts",
+                    f"Artifacts directory does not exist: {self.artifacts_dir}",
+                )
+                return
+
+        has_model_dirs = any(
+            d.is_dir() and d.name != "metrics" for d in self.artifacts_dir.iterdir()
+        )
+        if not has_model_dirs:
+            self._maybe_bootstrap_artifacts()
 
         for candidate_dir in sorted(self.artifacts_dir.iterdir()):
             if not candidate_dir.is_dir() or candidate_dir.name == "metrics":
@@ -89,6 +149,11 @@ class ModelRegistry:
                 metadata=metadata,
                 metrics=metrics,
                 artifact_dir=candidate_dir,
+            )
+
+        if not self._models and not self._load_errors:
+            self._load_errors["_artifacts"] = (
+                f"No trained model directories found in {self.artifacts_dir}."
             )
 
     @staticmethod

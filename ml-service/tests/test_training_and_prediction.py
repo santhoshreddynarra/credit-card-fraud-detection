@@ -112,6 +112,28 @@ class TestTrainingRegistryAndPrediction(unittest.TestCase):
             with self.assertRaises(DatasetValidationError):
                 predict_single(incomplete, "logistic_regression", registry=registry)
 
+    def test_registry_reports_empty_dir_and_rejects_zip_slip_bundles(self) -> None:
+        import io
+        import zipfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            missing_dir = Path(tmp) / "does_not_exist"
+            missing_reg = ModelRegistry(artifacts_dir=missing_dir, bundle_url="")
+            self.assertEqual(missing_reg.available_model_names(), [])
+            self.assertIn("_artifacts", missing_reg.load_errors)
+
+            empty_dir = Path(tmp) / "empty_artifacts"
+            empty_dir.mkdir(parents=True)
+            empty_reg = ModelRegistry(artifacts_dir=empty_dir, bundle_url="")
+            self.assertEqual(empty_reg.available_model_names(), [])
+            self.assertIn("_artifacts", empty_reg.load_errors)
+
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as zf:
+                zf.writestr("../escape.txt", "bad")
+            with self.assertRaises(ValueError):
+                ModelRegistry._extract_bundle_safely(buf.getvalue(), empty_dir)
+
 
 if __name__ == "__main__":
     unittest.main()
