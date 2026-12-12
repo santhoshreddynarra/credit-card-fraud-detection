@@ -9,6 +9,52 @@ const mlClient = axios.create({
   }
 });
 
+const extractFastApiMessage = (data, fallback) => {
+  if (!data) return fallback;
+  if (typeof data.detail === 'string') return data.detail;
+  if (Array.isArray(data.detail) && data.detail.length > 0) {
+    return data.detail
+      .map((item) => {
+        const loc = Array.isArray(item.loc) ? item.loc.join('.') : 'input';
+        return `${loc}: ${item.msg}`;
+      })
+      .join('; ');
+  }
+  return data.message || data.error || fallback;
+};
+
+const translateMlError = (error, defaultContext) => {
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+    const err = new Error('ML service request timed out.');
+    err.statusCode = 504;
+    return err;
+  }
+
+  if (!error.response) {
+    const err = new Error('ML service is currently unavailable.');
+    err.statusCode = 503;
+    return err;
+  }
+
+  const { status, data } = error.response;
+  const message = extractFastApiMessage(data, defaultContext);
+  const err = new Error(message);
+
+  if (status === 422 || status === 400) {
+    err.statusCode = 400;
+  } else if (status === 404) {
+    err.statusCode = 404;
+  } else if (status === 503) {
+    err.statusCode = 503;
+  } else if (status >= 500) {
+    err.statusCode = 502;
+  } else {
+    err.statusCode = status;
+  }
+
+  return err;
+};
+
 /**
  * Probes the FastAPI ML service health endpoint.
  * Never throws; returns structured connectivity status for /api/health.
@@ -34,7 +80,47 @@ const checkMlHealth = async () => {
   }
 };
 
+const listModels = async () => {
+  try {
+    const response = await mlClient.get('/models');
+    return response.data;
+  } catch (error) {
+    throw translateMlError(error, 'Failed to retrieve available ML models.');
+  }
+};
+
+const getModelMetrics = async (modelName) => {
+  try {
+    const response = await mlClient.get(`/models/${encodeURIComponent(modelName)}/metrics`);
+    return response.data;
+  } catch (error) {
+    throw translateMlError(error, `Failed to retrieve metrics for model '${modelName}'.`);
+  }
+};
+
+const predictSingle = async (payload) => {
+  try {
+    const response = await mlClient.post('/predict', payload);
+    return response.data;
+  } catch (error) {
+    throw translateMlError(error, 'Single transaction prediction failed.');
+  }
+};
+
+const predictBatch = async (payload) => {
+  try {
+    const response = await mlClient.post('/predict/batch', payload);
+    return response.data;
+  } catch (error) {
+    throw translateMlError(error, 'Batch transaction prediction failed.');
+  }
+};
+
 module.exports = {
   mlClient,
-  checkMlHealth
+  checkMlHealth,
+  listModels,
+  getModelMetrics,
+  predictSingle,
+  predictBatch
 };

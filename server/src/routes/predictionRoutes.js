@@ -1,9 +1,14 @@
 const express = require('express');
-const { listPredictions, createPrediction } = require('../controllers/predictionController');
+const {
+  listPredictions,
+  predictSingleTransaction,
+  predictBatchTransactions
+} = require('../controllers/predictionController');
 
 const router = express.Router();
 
 router.get('/', listPredictions);
-router.post('/', createPrediction);
+router.post('/single', predictSingleTransaction);
+router.post('/batch', predictBatchTransactions);
 
 module.exports = router;

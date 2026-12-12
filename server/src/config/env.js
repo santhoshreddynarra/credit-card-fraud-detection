@@ -22,7 +22,7 @@ const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   mongodbUri: (process.env.MONGODB_URI || '').trim(),
   mlServiceUrl: (process.env.ML_SERVICE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, ''),
-  mlServiceTimeoutMs: Number(process.env.ML_SERVICE_TIMEOUT_MS) || 5000,
+  mlServiceTimeoutMs: Number(process.env.ML_SERVICE_TIMEOUT_MS) || 15000,
   allowedOrigins: parseAllowedOrigins(process.env.CLIENT_URL)
 };
 
