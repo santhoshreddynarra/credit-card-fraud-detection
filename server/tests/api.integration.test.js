@@ -229,7 +229,7 @@ test('Express routes validate inputs, prevent duplicate submissions, persist met
   });
   assert.equal(res.status, 504);
 
-  // 8. Unknown model from FastAPI -> 404
+  // 8. Unknown model JSON 404 from FastAPI -> 404 preserving exact detail
   mlService.mlClient.get = async () => {
     const err = new Error('Not Found');
     err.response = { status: 404, data: { detail: "Model 'bad_model' is not available." } };
@@ -237,4 +237,22 @@ test('Express routes validate inputs, prevent duplicate submissions, persist met
   };
   res = await fetch(`${baseUrl}/api/models/bad_model/metrics`);
   assert.equal(res.status, 404);
+  body = await res.json();
+  assert.equal(body.message, "Model 'bad_model' is not available.");
+
+  // 9. Misconfigured non-FastAPI HTML 404 on /models -> 502 surfacing actual upstream HTML error
+  mlService.mlClient.get = async () => {
+    const err = new Error('Not Found');
+    err.response = {
+      status: 404,
+      data: '<!doctype html><html lang=en><title>404 Not Found</title><h1>Not Found</h1></html>'
+    };
+    throw err;
+  };
+  res = await fetch(`${baseUrl}/api/models`);
+  assert.equal(res.status, 502);
+  body = await res.json();
+  assert.match(body.message, /HTTP 404/i);
+  assert.match(body.message, /GET \/models/);
+  assert.match(body.message, /404 Not Found/);
 });

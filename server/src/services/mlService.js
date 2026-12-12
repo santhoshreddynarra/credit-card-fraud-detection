@@ -14,8 +14,25 @@ const mlClient = axios.create({
   headers: defaultHeaders
 });
 
-const extractFastApiMessage = (data, fallback) => {
-  if (!data) return fallback;
+const summarizeNonJsonBody = (raw) => {
+  const plain = String(raw || '')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plain ? plain.slice(0, 140) : 'Empty response body';
+};
+
+const extractFastApiMessage = (data, fallback, status = null, endpointPath = '') => {
+  if (!data) {
+    return status ? `${fallback} (Upstream HTTP ${status})` : fallback;
+  }
+  if (typeof data === 'string') {
+    const snippet = summarizeNonJsonBody(data);
+    const routeHint = endpointPath ? ` on ${endpointPath}` : '';
+    return `${fallback} Upstream ML service returned non-JSON HTTP ${status || 'error'}${routeHint} ("${snippet}"). Verify ML_SERVICE_URL points to FraudShield FastAPI ml-service.`;
+  }
   if (typeof data.detail === 'string') return data.detail;
   if (Array.isArray(data.detail) && data.detail.length > 0) {
     return data.detail
@@ -25,10 +42,14 @@ const extractFastApiMessage = (data, fallback) => {
       })
       .join('; ');
   }
-  return data.message || data.error || fallback;
+  return data.message || data.error || (status ? `${fallback} (Upstream HTTP ${status})` : fallback);
 };
 
-const translateMlError = (error, defaultContext) => {
+const translateMlError = (error, defaultContext, endpointPath = '') => {
+  if (error.statusCode === 503 && error.message) {
+    return error;
+  }
+
   if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
     const err = new Error('ML service request timed out.');
     err.statusCode = 504;
@@ -42,8 +63,10 @@ const translateMlError = (error, defaultContext) => {
   }
 
   const { status, data } = error.response;
-  const message = extractFastApiMessage(data, defaultContext);
+  const isHtmlPayload = typeof data === 'string' && /<html|<!doctype/i.test(data);
+  const message = extractFastApiMessage(data, defaultContext, status, endpointPath);
   const err = new Error(message);
+  err.upstreamStatus = status;
 
   if (status === 422 || status === 400) {
     err.statusCode = 400;
@@ -51,7 +74,7 @@ const translateMlError = (error, defaultContext) => {
     err.statusCode = 502;
     err.message = 'Express gateway failed authentication with internal ML service.';
   } else if (status === 404) {
-    err.statusCode = 404;
+    err.statusCode = isHtmlPayload ? 502 : 404;
   } else if (status === 503) {
     err.statusCode = 503;
   } else if (status >= 500) {
@@ -60,6 +83,7 @@ const translateMlError = (error, defaultContext) => {
     err.statusCode = status;
   }
 
+  console.warn(`[MLService] Upstream ${endpointPath || 'request'} failed (HTTP ${status}): ${err.message}`);
   return err;
 };
 
@@ -111,17 +135,18 @@ const listModels = async () => {
     const response = await mlClient.get('/models');
     return response.data;
   } catch (error) {
-    throw translateMlError(error, 'Failed to retrieve available ML models.');
+    throw translateMlError(error, 'Failed to retrieve available ML models.', 'GET /models');
   }
 };
 
 const getModelMetrics = async (modelName) => {
   assertMlConfigured();
+  const path = `/models/${encodeURIComponent(modelName)}/metrics`;
   try {
-    const response = await mlClient.get(`/models/${encodeURIComponent(modelName)}/metrics`);
+    const response = await mlClient.get(path);
     return response.data;
   } catch (error) {
-    throw translateMlError(error, `Failed to retrieve metrics for model '${modelName}'.`);
+    throw translateMlError(error, `Failed to retrieve metrics for model '${modelName}'.`, `GET ${path}`);
   }
 };
 
@@ -131,7 +156,7 @@ const predictSingle = async (payload) => {
     const response = await mlClient.post('/predict', payload);
     return response.data;
   } catch (error) {
-    throw translateMlError(error, 'Single transaction prediction failed.');
+    throw translateMlError(error, 'Single transaction prediction failed.', 'POST /predict');
   }
 };
 
@@ -143,18 +168,19 @@ const predictBatch = async (payload) => {
     });
     return response.data;
   } catch (error) {
-    throw translateMlError(error, 'Batch transaction prediction failed.');
+    throw translateMlError(error, 'Batch transaction prediction failed.', 'POST /predict/batch');
   }
 };
 
 const getSampleTransaction = async (sampleType, index = null) => {
   assertMlConfigured();
+  const path = `/samples/${encodeURIComponent(sampleType)}`;
   try {
     const params = index !== null && index !== undefined ? { index } : {};
-    const response = await mlClient.get(`/samples/${encodeURIComponent(sampleType)}`, { params });
+    const response = await mlClient.get(path, { params });
     return response.data;
   } catch (error) {
-    throw translateMlError(error, `Failed to retrieve '${sampleType}' sample transaction.`);
+    throw translateMlError(error, `Failed to retrieve '${sampleType}' sample transaction.`, `GET ${path}`);
   }
 };
 
@@ -164,7 +190,7 @@ const getDatasetAnalytics = async (feature = 'V14') => {
     const response = await mlClient.get('/analytics/dataset', { params: { feature } });
     return response.data;
   } catch (error) {
-    throw translateMlError(error, 'Failed to retrieve dataset analytics.');
+    throw translateMlError(error, 'Failed to retrieve dataset analytics.', 'GET /analytics/dataset');
   }
 };
 
@@ -174,42 +200,40 @@ const getModelsAnalytics = async () => {
     const response = await mlClient.get('/analytics/models');
     return response.data;
   } catch (error) {
-    throw translateMlError(error, 'Failed to retrieve model comparison analytics.');
+    throw translateMlError(error, 'Failed to retrieve model comparison analytics.', 'GET /analytics/models');
   }
 };
 
 const getModelAnalytics = async (modelName) => {
   assertMlConfigured();
+  const path = `/analytics/models/${encodeURIComponent(modelName)}`;
   try {
-    const response = await mlClient.get(`/analytics/models/${encodeURIComponent(modelName)}`);
+    const response = await mlClient.get(path);
     return response.data;
   } catch (error) {
-    throw translateMlError(error, `Failed to retrieve analytics for model '${modelName}'.`);
+    throw translateMlError(error, `Failed to retrieve analytics for model '${modelName}'.`, `GET ${path}`);
   }
 };
 
 const getModelConfusionMatrix = async (modelName) => {
   assertMlConfigured();
+  const path = `/analytics/models/${encodeURIComponent(modelName)}/confusion-matrix`;
   try {
-    const response = await mlClient.get(
-      `/analytics/models/${encodeURIComponent(modelName)}/confusion-matrix`
-    );
+    const response = await mlClient.get(path);
     return response.data;
   } catch (error) {
-    throw translateMlError(error, `Failed to retrieve confusion matrix for model '${modelName}'.`);
+    throw translateMlError(error, `Failed to retrieve confusion matrix for model '${modelName}'.`, `GET ${path}`);
   }
 };
 
 const getModelFeatureImportance = async (modelName, topN = 15) => {
   assertMlConfigured();
+  const path = `/analytics/models/${encodeURIComponent(modelName)}/feature-importance`;
   try {
-    const response = await mlClient.get(
-      `/analytics/models/${encodeURIComponent(modelName)}/feature-importance`,
-      { params: { top_n: topN } }
-    );
+    const response = await mlClient.get(path, { params: { top_n: topN } });
     return response.data;
   } catch (error) {
-    throw translateMlError(error, `Failed to retrieve feature importance for model '${modelName}'.`);
+    throw translateMlError(error, `Failed to retrieve feature importance for model '${modelName}'.`, `GET ${path}`);
   }
 };
 
