@@ -126,6 +126,56 @@ const getSampleTransaction = async (sampleType, index = null) => {
   }
 };
 
+const getDatasetAnalytics = async (feature = 'V14') => {
+  try {
+    const response = await mlClient.get('/analytics/dataset', { params: { feature } });
+    return response.data;
+  } catch (error) {
+    throw translateMlError(error, 'Failed to retrieve dataset analytics.');
+  }
+};
+
+const getModelsAnalytics = async () => {
+  try {
+    const response = await mlClient.get('/analytics/models');
+    return response.data;
+  } catch (error) {
+    throw translateMlError(error, 'Failed to retrieve model comparison analytics.');
+  }
+};
+
+const getModelAnalytics = async (modelName) => {
+  try {
+    const response = await mlClient.get(`/analytics/models/${encodeURIComponent(modelName)}`);
+    return response.data;
+  } catch (error) {
+    throw translateMlError(error, `Failed to retrieve analytics for model '${modelName}'.`);
+  }
+};
+
+const getModelConfusionMatrix = async (modelName) => {
+  try {
+    const response = await mlClient.get(
+      `/analytics/models/${encodeURIComponent(modelName)}/confusion-matrix`
+    );
+    return response.data;
+  } catch (error) {
+    throw translateMlError(error, `Failed to retrieve confusion matrix for model '${modelName}'.`);
+  }
+};
+
+const getModelFeatureImportance = async (modelName, topN = 15) => {
+  try {
+    const response = await mlClient.get(
+      `/analytics/models/${encodeURIComponent(modelName)}/feature-importance`,
+      { params: { top_n: topN } }
+    );
+    return response.data;
+  } catch (error) {
+    throw translateMlError(error, `Failed to retrieve feature importance for model '${modelName}'.`);
+  }
+};
+
 module.exports = {
   mlClient,
   checkMlHealth,
@@ -133,5 +183,10 @@ module.exports = {
   getModelMetrics,
   predictSingle,
   predictBatch,
-  getSampleTransaction
+  getSampleTransaction,
+  getDatasetAnalytics,
+  getModelsAnalytics,
+  getModelAnalytics,
+  getModelConfusionMatrix,
+  getModelFeatureImportance
 };
