@@ -227,6 +227,7 @@ const listPredictionHistory = async ({ limit = 25, sourceType = null } = {}) => 
 
   const [records, total] = await Promise.all([
     Prediction.find(filter)
+      .select('-__v')
       .sort({ predictedAt: -1, createdAt: -1 })
       .limit(safeLimit)
       .populate('batchId', 'fileName fileSizeBytes rowCount status')

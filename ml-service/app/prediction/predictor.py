@@ -2,6 +2,7 @@
 
 from typing import Any, Dict, List, Optional, Sequence, Union
 
+import numpy as np
 import pandas as pd
 
 from app.config import (
@@ -91,31 +92,27 @@ def predict_batch(
     validated_df = validate_inference_dataframe(df)
     threshold = float(bundle.metadata.get("decision_threshold", DEFAULT_DECISION_THRESHOLD))
 
-    probabilities = bundle.pipeline.predict_proba(validated_df)[:, 1]
-    predictions: List[Dict[str, Any]] = []
-    fraud_count = 0
-    risk_level_counts = {"LOW": 0, "MEDIUM": 0, "HIGH": 0}
-
-    for idx, raw_proba in enumerate(probabilities):
-        proba = float(raw_proba)
-        pred = int(proba >= threshold)
-        risk_level = classify_risk_level(proba)
-        if pred == 1:
-            fraud_count += 1
-        risk_level_counts[risk_level] += 1
-
-        predictions.append(
-            {
-                "row_index": idx,
-                "prediction": pred,
-                "is_fraud": bool(pred == 1),
-                "fraud_probability": round(proba, 6),
-                "risk_level": risk_level,
-            }
-        )
-
-    total = len(predictions)
+    probabilities = np.asarray(bundle.pipeline.predict_proba(validated_df)[:, 1], dtype=float)
+    pred_labels = (probabilities >= threshold).astype(int)
+    fraud_count = int(np.sum(pred_labels == 1))
+    total = int(len(probabilities))
     legitimate_count = total - fraud_count
+
+    high_count = int(np.sum(probabilities >= RISK_THRESHOLD_HIGH))
+    medium_count = int(np.sum((probabilities >= RISK_THRESHOLD_MEDIUM) & (probabilities < RISK_THRESHOLD_HIGH)))
+    low_count = total - high_count - medium_count
+    risk_level_counts = {"LOW": low_count, "MEDIUM": medium_count, "HIGH": high_count}
+
+    predictions: List[Dict[str, Any]] = [
+        {
+            "row_index": idx,
+            "prediction": int(pred_labels[idx]),
+            "is_fraud": bool(pred_labels[idx] == 1),
+            "fraud_probability": round(float(probabilities[idx]), 6),
+            "risk_level": classify_risk_level(float(probabilities[idx])),
+        }
+        for idx in range(total)
+    ]
 
     return {
         "model_name": bundle.model_name,
