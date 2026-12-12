@@ -1,14 +1,17 @@
 """FastAPI application entry point for the FraudShield ML service."""
 
 from datetime import datetime, timezone
+import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import ALLOWED_ORIGINS, ENV, FEATURE_COLUMNS
-from app.prediction.predictor import predict_single
+from app.prediction.predictor import predict_batch, predict_single
 from app.prediction.registry import ModelLoadError, ModelNotFoundError, ModelRegistry
 from app.preprocessing.validator import DatasetValidationError
 from app.schemas import (
+    BatchPredictRequest,
+    BatchPredictResponse,
     HealthResponse,
     ModelMetricsResponse,
     ModelsListResponse,
@@ -133,3 +136,40 @@ def predict_single_transaction(
         raise HTTPException(status_code=500, detail=f"Prediction execution failed: {exc}") from exc
 
     return SinglePredictResponse(**result)
+
+
+@app.post("/predict/batch", response_model=BatchPredictResponse, tags=["Prediction"])
+def predict_batch_transactions(
+    payload: BatchPredictRequest,
+    registry: ModelRegistry = Depends(get_registry),
+) -> BatchPredictResponse:
+    """Predict fraud probabilities and risk levels for a batch of transactions."""
+    rows = [
+        {col: getattr(tx, col) for col in FEATURE_COLUMNS}
+        for tx in payload.transactions
+    ]
+    batch_df = pd.DataFrame(rows, columns=FEATURE_COLUMNS)
+
+    try:
+        result = predict_batch(df=batch_df, model_name=payload.model_name, registry=registry)
+    except ModelNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ModelLoadError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except DatasetValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Batch prediction execution failed: {exc}") from exc
+
+    return BatchPredictResponse(
+        model_name=result["model_name"],
+        display_name=result["display_name"],
+        threshold=result["threshold"],
+        total_processed=result["total_processed"],
+        fraud_count=result["fraud_count"],
+        legitimate_count=result["legitimate_count"],
+        fraud_rate=result["fraud_rate"],
+        risk_level_counts=result["risk_level_counts"],
+        predictions=result["predictions"],
+        risk_thresholds_note=result["risk_thresholds_note"],
+    )
