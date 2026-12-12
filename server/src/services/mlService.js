@@ -116,11 +116,22 @@ const predictBatch = async (payload) => {
   }
 };
 
+const getSampleTransaction = async (sampleType, index = null) => {
+  try {
+    const params = index !== null && index !== undefined ? { index } : {};
+    const response = await mlClient.get(`/samples/${encodeURIComponent(sampleType)}`, { params });
+    return response.data;
+  } catch (error) {
+    throw translateMlError(error, `Failed to retrieve '${sampleType}' sample transaction.`);
+  }
+};
+
 module.exports = {
   mlClient,
   checkMlHealth,
   listModels,
   getModelMetrics,
   predictSingle,
-  predictBatch
+  predictBatch,
+  getSampleTransaction
 };

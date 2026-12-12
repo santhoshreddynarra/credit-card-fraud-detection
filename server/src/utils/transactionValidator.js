@@ -1,8 +1,11 @@
 const { DATASET_FEATURES, TARGET_COLUMN } = require('../utils/constants');
 
-const createValidationError = (message) => {
+const createValidationError = (message, validationErrors = null) => {
   const error = new Error(message);
   error.statusCode = 400;
+  if (validationErrors) {
+    error.validationErrors = validationErrors;
+  }
   return error;
 };
 
@@ -14,7 +17,7 @@ const extractModelName = (body) => {
   return raw.trim();
 };
 
-const extractAndValidateFeatures = (rawRecord, rowLabel = 'Transaction') => {
+const extractAndValidateFeatures = (rawRecord, rowLabel = 'Transaction', rowNumber = null) => {
   if (!rawRecord || typeof rawRecord !== 'object' || Array.isArray(rawRecord)) {
     throw createValidationError(`${rowLabel} must be a JSON object containing Time, V1-V28, and Amount.`);
   }
@@ -38,14 +41,18 @@ const extractAndValidateFeatures = (rawRecord, rowLabel = 'Transaction') => {
     sanitized[feature] = numericValue;
   }
 
-  if (missing.length > 0) {
-    throw createValidationError(`${rowLabel} is missing required feature(s): ${missing.join(', ')}`);
-  }
-
-  if (invalid.length > 0) {
-    throw createValidationError(
-      `${rowLabel} has non-numeric or non-finite value(s) for feature(s): ${invalid.join(', ')}`
-    );
+  if (missing.length > 0 || invalid.length > 0) {
+    const parts = [];
+    const errors = [];
+    if (missing.length > 0) {
+      parts.push(`missing required feature(s): ${missing.join(', ')}`);
+      missing.forEach((col) => errors.push({ rowNumber, column: col, message: 'Missing value' }));
+    }
+    if (invalid.length > 0) {
+      parts.push(`non-numeric or non-finite value(s) for feature(s): ${invalid.join(', ')}`);
+      invalid.forEach((col) => errors.push({ rowNumber, column: col, message: 'Invalid numeric value' }));
+    }
+    throw createValidationError(`${rowLabel} has ${parts.join(' and ')}`, errors);
   }
 
   // Ensure Class is never forwarded as a prediction input
@@ -86,7 +93,7 @@ const validateBatchTransactionsPayload = (body) => {
   }
 
   const validatedTransactions = body.transactions.map((tx, idx) =>
-    extractAndValidateFeatures(tx, `Transaction row ${idx + 1}`)
+    extractAndValidateFeatures(tx, `Transaction row ${idx + 1}`, idx + 1)
   );
 
   return {
@@ -96,6 +103,7 @@ const validateBatchTransactionsPayload = (body) => {
 };
 
 module.exports = {
+  extractModelName,
   validateSingleTransactionPayload,
   validateBatchTransactionsPayload
 };
