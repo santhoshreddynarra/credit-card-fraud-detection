@@ -3,17 +3,54 @@ import { FileSpreadsheet, FileText, Info } from 'lucide-react';
 import ModelSelector from '../components/models/ModelSelector';
 import ModelMetricsSummary from '../components/models/ModelMetricsSummary';
 import EmptyStateCard from '../components/common/EmptyStateCard';
+import ErrorAlert from '../components/common/ErrorAlert';
+import SingleTransactionForm from '../components/detection/SingleTransactionForm';
+import SinglePredictionResult from '../components/detection/SinglePredictionResult';
 import { useModels } from '../context/ModelContext';
-
-const FEATURE_NAMES = [
-  'Time',
-  ...Array.from({ length: 28 }, (_, idx) => `V${idx + 1}`),
-  'Amount'
-];
+import { submitSinglePrediction } from '../services/predictionService';
+import {
+  createEmptyTransactionValues,
+  generateSubmissionId
+} from '../utils/transactionSchema';
 
 const FraudDetectionPage = () => {
   const [mode, setMode] = useState('single');
+  const [formValues, setFormValues] = useState(() => createEmptyTransactionValues());
+  const [singleResult, setSingleResult] = useState(null);
+  const [singleError, setSingleError] = useState(null);
+  const [submittingSingle, setSubmittingSingle] = useState(false);
+
   const { selectedModel, selectedModelSummary, selectedModelDetails } = useModels();
+
+  const handleSinglePredict = async (numericFeatures) => {
+    if (!selectedModel || submittingSingle) return;
+    setSubmittingSingle(true);
+    setSingleError(null);
+
+    try {
+      const response = await submitSinglePrediction(
+        selectedModel,
+        numericFeatures,
+        generateSubmissionId()
+      );
+      setSingleResult(response.data);
+    } catch (err) {
+      setSingleResult(null);
+      setSingleError(
+        err.response?.data?.message ||
+          err.message ||
+          'Single transaction prediction failed.'
+      );
+    } finally {
+      setSubmittingSingle(false);
+    }
+  };
+
+  const handleResetSingle = () => {
+    setFormValues(createEmptyTransactionValues());
+    setSingleResult(null);
+    setSingleError(null);
+  };
 
   return (
     <div>
@@ -21,7 +58,7 @@ const FraudDetectionPage = () => {
         <div>
           <h2 className="page-intro-title">Fraud Risk Scoring Workspace</h2>
           <p className="page-intro-desc">
-            Select a trained model and choose between single-transaction evaluation or CSV batch scoring.
+            Select a trained model and run real-time single-transaction scoring or batch CSV analysis.
           </p>
         </div>
       </div>
@@ -38,9 +75,9 @@ const FraudDetectionPage = () => {
             <FileText size={18} />
           </div>
           <div>
-            <h3 className="mode-option-title">1. Single Transaction</h3>
+            <h3 className="mode-option-title">Single Transaction</h3>
             <p className="mode-option-desc">
-              Score an individual credit card transaction using <code>POST /api/predictions/single</code>.
+              Score an individual transaction via <code>POST /api/predictions/single</code>.
             </p>
           </div>
         </button>
@@ -54,68 +91,50 @@ const FraudDetectionPage = () => {
             <FileSpreadsheet size={18} />
           </div>
           <div>
-            <h3 className="mode-option-title">2. CSV Batch Upload</h3>
+            <h3 className="mode-option-title">Batch CSV Prediction</h3>
             <p className="mode-option-desc">
-              Upload transaction CSV files for bulk fraud scoring using <code>POST /api/predictions/batch</code>.
+              Upload transaction CSV files via <code>POST /api/predictions/batch</code>.
             </p>
           </div>
         </button>
       </section>
 
-      <section className="card" style={{ marginBottom: '1.35rem' }}>
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">
-              {mode === 'single'
-                ? 'Single Transaction Inference (Phase 5)'
-                : 'CSV Batch Upload & Scoring (Phase 5)'}
-            </h2>
-            <p className="card-subtitle">
-              Active model ready for scoring:{' '}
-              <strong>
-                {selectedModelSummary?.display_name || selectedModel || 'None selected'}
-              </strong>
-            </p>
-          </div>
-        </div>
+      {mode === 'single' ? (
+        <>
+          <ErrorAlert message={singleError} />
 
-        <EmptyStateCard
-          icon={Info}
-          title={
-            mode === 'single'
-              ? 'Single Transaction Form Scheduled for Phase 5'
-              : 'CSV Batch Upload Workflow Scheduled for Phase 5'
-          }
-          description={
-            mode === 'single'
-              ? `Interactive input controls, sample presets, and live probability risk cards bound to '${
-                  selectedModel || 'selected model'
-                }' will be implemented in Phase 5.`
-              : `Client-side CSV parsing, schema validation, and bulk scoring summaries bound to '${
-                  selectedModel || 'selected model'
-                }' will be implemented in Phase 5.`
-          }
-        />
+          <SingleTransactionForm
+            selectedModel={selectedModel}
+            selectedModelDisplayName={selectedModelSummary?.display_name}
+            onSubmitPrediction={handleSinglePredict}
+            isSubmitting={submittingSingle}
+            onResetAll={() => {
+              setSingleResult(null);
+              setSingleError(null);
+            }}
+            formValues={formValues}
+            setFormValues={setFormValues}
+          />
 
-        <div style={{ marginTop: '1.25rem' }}>
-          <h3 style={{ margin: '0 0 0.3rem', fontSize: '0.92rem' }}>
-            Required Inference Features (30 Columns)
-          </h3>
-          <p className="card-subtitle">
-            <code>V1</code>&ndash;<code>V28</code> are anonymized PCA-transformed features. Target column{' '}
-            <code>Class</code> is never required or used as an inference input.
-          </p>
-          <div className="feature-pill-list">
-            {FEATURE_NAMES.map((feat) => (
-              <span key={feat} className="feature-pill">
-                {feat}
-              </span>
-            ))}
-          </div>
-        </div>
-      </section>
+          <SinglePredictionResult
+            result={singleResult}
+            onResetForm={handleResetSingle}
+            onTestNewTransaction={handleResetSingle}
+          />
+        </>
+      ) : (
+        <section className="card" style={{ marginBottom: '1.35rem' }}>
+          <EmptyStateCard
+            icon={Info}
+            title="Batch CSV Upload UI Loading Next"
+            description="Batch CSV template download, validation, preview, filtering, and export are added in the next milestone."
+          />
+        </section>
+      )}
 
-      <ModelMetricsSummary modelDetails={selectedModelDetails} />
+      <div style={{ marginTop: '1.35rem' }}>
+        <ModelMetricsSummary modelDetails={selectedModelDetails} />
+      </div>
     </div>
   );
 };
