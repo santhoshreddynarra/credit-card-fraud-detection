@@ -4,7 +4,7 @@ import math
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.config import TARGET_COLUMN
+from app.config import FEATURE_COLUMNS, TARGET_COLUMN
 
 
 class HealthResponse(BaseModel):
@@ -100,7 +100,7 @@ class TransactionFeatures(BaseModel):
             return cleaned
         return raw
 
-    @field_validator("*", mode="after")
+    @field_validator(*FEATURE_COLUMNS, mode="after")
     @classmethod
     def ensure_finite_number(cls, value: float) -> float:
         if not math.isfinite(value):

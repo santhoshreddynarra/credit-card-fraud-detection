@@ -4,16 +4,27 @@ from typing import Any, Dict, List, Optional, Sequence, Union
 
 import pandas as pd
 
-from app.config import DEFAULT_DECISION_THRESHOLD, FEATURE_COLUMNS, TARGET_COLUMN
+from app.config import (
+    DEFAULT_DECISION_THRESHOLD,
+    FEATURE_COLUMNS,
+    RISK_THRESHOLD_HIGH,
+    RISK_THRESHOLD_MEDIUM,
+    RISK_THRESHOLDS_NOTE,
+    TARGET_COLUMN,
+)
 from app.prediction.registry import ModelRegistry
 from app.preprocessing.validator import DatasetValidationError, validate_inference_dataframe
 
 
 def classify_risk_level(fraud_probability: float) -> str:
-    """Map predicted fraud probability in [0, 1] to a categorical risk level."""
-    if fraud_probability >= 0.7:
+    """Map predicted fraud probability in [0, 1] to a categorical risk level.
+
+    Uses configurable demonstration thresholds (RISK_THRESHOLD_MEDIUM /
+    RISK_THRESHOLD_HIGH) and does not represent banking or regulatory standards.
+    """
+    if fraud_probability >= RISK_THRESHOLD_HIGH:
         return "HIGH"
-    if fraud_probability >= 0.3:
+    if fraud_probability >= RISK_THRESHOLD_MEDIUM:
         return "MEDIUM"
     return "LOW"
 
@@ -64,6 +75,7 @@ def predict_single(
         "fraud_probability": round(proba, 6),
         "risk_level": classify_risk_level(proba),
         "threshold": threshold,
+        "risk_thresholds_note": RISK_THRESHOLDS_NOTE,
     }
 
 
@@ -82,19 +94,23 @@ def predict_batch(
     probabilities = bundle.pipeline.predict_proba(validated_df)[:, 1]
     predictions: List[Dict[str, Any]] = []
     fraud_count = 0
+    risk_level_counts = {"LOW": 0, "MEDIUM": 0, "HIGH": 0}
 
     for idx, raw_proba in enumerate(probabilities):
         proba = float(raw_proba)
         pred = int(proba >= threshold)
+        risk_level = classify_risk_level(proba)
         if pred == 1:
             fraud_count += 1
+        risk_level_counts[risk_level] += 1
+
         predictions.append(
             {
                 "row_index": idx,
                 "prediction": pred,
                 "is_fraud": bool(pred == 1),
                 "fraud_probability": round(proba, 6),
-                "risk_level": classify_risk_level(proba),
+                "risk_level": risk_level,
             }
         )
 
@@ -105,9 +121,12 @@ def predict_batch(
         "model_name": bundle.model_name,
         "display_name": bundle.display_name,
         "threshold": threshold,
+        "total_processed": total,
         "total_transactions": total,
         "fraud_count": fraud_count,
         "legitimate_count": legitimate_count,
         "fraud_rate": round(fraud_count / total, 6) if total > 0 else 0.0,
+        "risk_level_counts": risk_level_counts,
         "predictions": predictions,
+        "risk_thresholds_note": RISK_THRESHOLDS_NOTE,
     }

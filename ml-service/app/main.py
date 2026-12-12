@@ -5,12 +5,16 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import ALLOWED_ORIGINS, ENV, FEATURE_COLUMNS
+from app.prediction.predictor import predict_single
 from app.prediction.registry import ModelLoadError, ModelNotFoundError, ModelRegistry
+from app.preprocessing.validator import DatasetValidationError
 from app.schemas import (
     HealthResponse,
     ModelMetricsResponse,
     ModelsListResponse,
     ModelSummaryResponse,
+    SinglePredictRequest,
+    SinglePredictResponse,
 )
 
 app = FastAPI(
@@ -108,3 +112,24 @@ def get_model_metrics(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     return ModelMetricsResponse(**result)
+
+
+@app.post("/predict", response_model=SinglePredictResponse, tags=["Prediction"])
+def predict_single_transaction(
+    payload: SinglePredictRequest,
+    registry: ModelRegistry = Depends(get_registry),
+) -> SinglePredictResponse:
+    """Predict fraud probability and risk level for a single transaction."""
+    features = {col: getattr(payload, col) for col in FEATURE_COLUMNS}
+    try:
+        result = predict_single(features=features, model_name=payload.model_name, registry=registry)
+    except ModelNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ModelLoadError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except DatasetValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Prediction execution failed: {exc}") from exc
+
+    return SinglePredictResponse(**result)
