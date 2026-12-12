@@ -46,7 +46,7 @@ const FraudAmountChart = ({ amountDistribution = [], amountStats = null }) => {
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={amountDistribution} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-            <XAxis dataKey="bucket" tick={{ fontSize: 11, fill: '#475569' }} />
+            <XAxis dataKey="bucket" interval={0} tick={{ fontSize: 10, fill: '#475569' }} />
             <YAxis unit="%" tick={{ fontSize: 11, fill: '#475569' }} />
             <Tooltip
               formatter={(value, name, item) => {

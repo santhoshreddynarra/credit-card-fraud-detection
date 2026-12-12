@@ -112,6 +112,7 @@ const FeatureImportanceChart = ({ selectedModel }) => {
                   type="category"
                   dataKey="feature"
                   width={68}
+                  interval={0}
                   tick={{ fontSize: 12, fill: '#0f172a', fontWeight: 600 }}
                 />
                 <Tooltip

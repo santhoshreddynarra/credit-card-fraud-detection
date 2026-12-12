@@ -21,17 +21,39 @@ def _load_held_out_test_split(dataset_path_str: str) -> Tuple[Any, np.ndarray]:
     return split.X_test, split.y_test.to_numpy(dtype=int)
 
 
-def _downsample_curve(x_vals: np.ndarray, y_vals: np.ndarray, thresholds: np.ndarray, max_points: int = 80) -> List[Dict[str, float]]:
+def _downsample_curve(
+    x_vals: np.ndarray,
+    y_vals: np.ndarray,
+    thresholds: np.ndarray,
+    min_step: float = 0.012,
+    max_points: int = 160,
+) -> List[Dict[str, float]]:
+    """Sample curve points along geometric changes in (x, y) so sharp bends are preserved."""
     n = len(x_vals)
     if n == 0:
         return []
-    if n <= max_points:
-        indices = np.arange(n)
-    else:
-        indices = np.unique(np.linspace(0, n - 1, max_points, dtype=int))
+
+    selected_indices: List[int] = [0]
+    last_x = float(x_vals[0])
+    last_y = float(y_vals[0])
+
+    for idx in range(1, n - 1):
+        cx = float(x_vals[idx])
+        cy = float(y_vals[idx])
+        if abs(cx - last_x) >= min_step or abs(cy - last_y) >= min_step:
+            selected_indices.append(idx)
+            last_x = cx
+            last_y = cy
+
+    if n > 1 and selected_indices[-1] != n - 1:
+        selected_indices.append(n - 1)
+
+    if len(selected_indices) > max_points:
+        pick = np.unique(np.linspace(0, len(selected_indices) - 1, max_points, dtype=int))
+        selected_indices = [selected_indices[i] for i in pick]
 
     points: List[Dict[str, float]] = []
-    for idx in indices:
+    for idx in selected_indices:
         thr = float(thresholds[idx]) if idx < len(thresholds) else 1.0
         if not np.isfinite(thr):
             thr = 1.0
@@ -61,19 +83,19 @@ def _compute_cached_curves_for_model(
     fpr, tpr, roc_thr = roc_curve(y_test, y_proba)
     precision, recall, pr_thr = precision_recall_curve(y_test, y_proba)
 
-    # Sort PR points by ascending recall for smooth left-to-right Recharts rendering
-    pr_order = np.argsort(recall)
+    # Sort PR points by ascending recall (breaking ties by descending precision)
+    pr_order = np.lexsort((-precision, recall))
     recall_sorted = recall[pr_order]
     precision_sorted = precision[pr_order]
     pr_thr_aligned = np.append(pr_thr, 1.0)[pr_order]
 
     roc_points = [
         {"fpr": p["x"], "tpr": p["y"], "threshold": p["threshold"]}
-        for p in _downsample_curve(fpr, tpr, roc_thr, max_points=75)
+        for p in _downsample_curve(fpr, tpr, roc_thr)
     ]
     pr_points = [
         {"recall": p["x"], "precision": p["y"], "threshold": p["threshold"]}
-        for p in _downsample_curve(recall_sorted, precision_sorted, pr_thr_aligned, max_points=75)
+        for p in _downsample_curve(recall_sorted, precision_sorted, pr_thr_aligned)
     ]
 
     return {
