@@ -19,10 +19,22 @@ _raw_origins = os.getenv(
 )
 ALLOWED_ORIGINS = [origin.strip() for origin in _raw_origins.split(",") if origin.strip()]
 
-# Directory reserved for serialized model artifacts (Phase 2+)
+# Data and artifact paths
+DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR / "data")))
+if not DATA_DIR.is_absolute():
+    DATA_DIR = BASE_DIR / DATA_DIR
+
+DEFAULT_DATASET_PATH = Path(
+    os.getenv("DATASET_PATH", str(DATA_DIR / "creditcard.csv"))
+)
+if not DEFAULT_DATASET_PATH.is_absolute():
+    DEFAULT_DATASET_PATH = BASE_DIR / DEFAULT_DATASET_PATH
+
 ARTIFACTS_DIR = Path(os.getenv("ARTIFACTS_DIR", str(BASE_DIR / "app" / "artifacts")))
 if not ARTIFACTS_DIR.is_absolute():
     ARTIFACTS_DIR = BASE_DIR / ARTIFACTS_DIR
+
+METRICS_DIR = ARTIFACTS_DIR / "metrics"
 
 # Kaggle Credit Card Fraud Detection dataset schema (mlg-ulb/creditcardfraud)
 # V1-V28 are anonymized PCA-transformed features. Class is target-only and never an input.
@@ -30,4 +42,17 @@ TIME_COLUMN = "Time"
 AMOUNT_COLUMN = "Amount"
 PCA_COLUMNS = [f"V{i}" for i in range(1, 29)]
 FEATURE_COLUMNS = [TIME_COLUMN, *PCA_COLUMNS, AMOUNT_COLUMN]
+SCALED_COLUMNS = [TIME_COLUMN, AMOUNT_COLUMN]
 TARGET_COLUMN = "Class"
+EXPECTED_DATASET_COLUMNS = [*FEATURE_COLUMNS, TARGET_COLUMN]
+
+# Training & model settings
+RANDOM_STATE = 42
+TEST_SIZE = 0.2
+SUPPORTED_MODELS = ("logistic_regression", "random_forest", "xgboost")
+MODEL_DISPLAY_NAMES = {
+    "logistic_regression": "Logistic Regression",
+    "random_forest": "Random Forest Classifier",
+    "xgboost": "XGBoost Classifier",
+}
+DEFAULT_DECISION_THRESHOLD = 0.5
