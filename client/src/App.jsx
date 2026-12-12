@@ -1,47 +1,27 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
-import ProtectedRoute, { PublicOnlyRoute } from './components/ProtectedRoute';
-import LandingPage from './pages/LandingPage';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import Dashboard from './pages/Dashboard';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import MainLayout from './layouts/MainLayout';
+import DashboardPage from './pages/DashboardPage';
+import PredictPage from './pages/PredictPage';
+import BatchPredictPage from './pages/BatchPredictPage';
+import ModelComparisonPage from './pages/ModelComparisonPage';
+import HistoryPage from './pages/HistoryPage';
 
-function App() {
+const App = () => {
   return (
     <BrowserRouter>
-      <AuthProvider>
+      <MainLayout>
         <Routes>
-          <Route path="/" element={<LandingPage />} />
-          <Route
-            path="/login"
-            element={
-              <PublicOnlyRoute>
-                <LoginPage />
-              </PublicOnlyRoute>
-            }
-          />
-          <Route
-            path="/register"
-            element={
-              <PublicOnlyRoute>
-                <RegisterPage />
-              </PublicOnlyRoute>
-            }
-          />
-          <Route
-            path="/dashboard"
-            element={
-              <ProtectedRoute>
-                <Dashboard />
-              </ProtectedRoute>
-            }
-          />
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/predict" element={<PredictPage />} />
+          <Route path="/batch" element={<BatchPredictPage />} />
+          <Route path="/models" element={<ModelComparisonPage />} />
+          <Route path="/history" element={<HistoryPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </AuthProvider>
+      </MainLayout>
     </BrowserRouter>
   );
-}
+};
 
 export default App;
