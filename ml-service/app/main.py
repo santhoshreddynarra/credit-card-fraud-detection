@@ -1,18 +1,20 @@
 """FastAPI application entry point for the FraudShield ML service."""
 
-from typing import Optional
 from datetime import datetime, timezone
+from typing import Optional
+
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import ALLOWED_ORIGINS, ENV, FEATURE_COLUMNS
 from app.analytics.dataset_analytics import InvalidFeatureSelectionError, get_dataset_analytics
+from app.analytics.feature_importance import get_model_feature_importance
 from app.analytics.model_analytics import (
     get_all_models_analytics,
     get_model_confusion_matrix_analytics,
     get_single_model_analytics,
 )
+from app.config import ALLOWED_ORIGINS, ENV, FEATURE_COLUMNS
 from app.prediction.predictor import predict_batch, predict_single
 from app.prediction.registry import ModelLoadError, ModelNotFoundError, ModelRegistry
 from app.prediction.samples import (
@@ -40,7 +42,7 @@ app = FastAPI(
         "Python FastAPI machine learning microservice for the FraudShield "
         "Credit Card Fraud Detection System."
     ),
-    version="0.3.0",
+    version="0.6.0",
 )
 
 app.add_middleware(
@@ -65,8 +67,8 @@ def root() -> dict:
     """Return basic service metadata without exposing internal paths or fake metrics."""
     return {
         "service": "fraudshield-ml-service",
-        "version": "0.3.0",
-        "phase": "phase-3-api-integration",
+        "version": "0.6.0",
+        "phase": "phase-6-analytics",
         "health_endpoint": "/health",
         "docs_url": "/docs",
     }
@@ -80,8 +82,8 @@ def health_check(registry: ModelRegistry = Depends(get_registry)) -> HealthRespo
         status="ok",
         service="fraudshield-ml-service",
         environment=ENV,
-        version="0.3.0",
-        phase="phase-3-api-integration",
+        version="0.6.0",
+        phase="phase-6-analytics",
         ml_service_available=len(available) > 0,
         models_loaded=len(available) > 0,
         available_models=available,
@@ -259,3 +261,20 @@ def model_confusion_matrix(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ModelLoadError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/analytics/models/{model_name}/feature-importance", tags=["Analytics"])
+def model_feature_importance(
+    model_name: str,
+    top_n: int = Query(default=15, ge=1, le=30),
+    registry: ModelRegistry = Depends(get_registry),
+) -> dict:
+    """Return tree feature importance or linear coefficients for the requested model."""
+    try:
+        return get_model_feature_importance(model_name=model_name, registry=registry, top_n=top_n)
+    except ModelNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ModelLoadError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Feature importance computation failed: {exc}") from exc
