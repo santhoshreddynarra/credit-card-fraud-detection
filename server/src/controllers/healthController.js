@@ -1,12 +1,14 @@
 const env = require('../config/env');
-const { getDatabaseStatus } = require('../config/db');
+const { verifyDatabaseHealth } = require('../config/db');
 const { checkMlHealth } = require('../services/mlService');
 const { sendSuccess } = require('../utils/apiResponse');
 
 const getHealth = async (req, res, next) => {
   try {
-    const database = getDatabaseStatus();
-    const mlService = await checkMlHealth();
+    const [database, mlService] = await Promise.all([
+      verifyDatabaseHealth(),
+      checkMlHealth()
+    ]);
 
     return sendSuccess(res, 200, {
       status: 'ok',

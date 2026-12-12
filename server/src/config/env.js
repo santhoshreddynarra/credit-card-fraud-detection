@@ -23,6 +23,8 @@ const env = {
   port: Number(process.env.PORT) || 8000,
   nodeEnv,
   mongodbUri: (process.env.MONGODB_URI || '').trim(),
+  mongoServerSelectionTimeoutMs: Number(process.env.MONGODB_SERVER_SELECTION_TIMEOUT_MS) || 5000,
+  mongoReconnectIntervalMs: Number(process.env.MONGODB_RECONNECT_INTERVAL_MS) || 15000,
   mlServiceUrl: (process.env.ML_SERVICE_URL || 'http://127.0.0.1:5000').replace(/\/+$/, ''),
   mlServiceTimeoutMs: Number(process.env.ML_SERVICE_TIMEOUT_MS) || 15000,
   mlServiceBatchTimeoutMs: Number(process.env.ML_SERVICE_BATCH_TIMEOUT_MS) || 60000,

@@ -1,7 +1,7 @@
 const path = require('path');
 const BatchUpload = require('../models/BatchUpload');
 const Prediction = require('../models/Prediction');
-const { getDatabaseStatus } = require('../config/db');
+const { getDatabaseStatus, sanitizeMongoError } = require('../config/db');
 const mlService = require('./mlService');
 const { MAX_CSV_BYTES, parseAndValidateCsvText } = require('../utils/csvParser');
 const {
@@ -56,7 +56,7 @@ const persistPredictionRecord = async (record) => {
     const created = await Prediction.create(record);
     return { persisted: true, predictionId: created._id };
   } catch (error) {
-    console.warn(`[Prediction] Could not persist record to MongoDB: ${error.message}`);
+    console.warn(`[Prediction] Could not persist record to MongoDB: ${sanitizeMongoError(error.message)}`);
     return { persisted: false, predictionId: null };
   }
 };
@@ -149,7 +149,7 @@ const runBatchPrediction = async (body, submissionKey = null) => {
         status: 'pending'
       });
     } catch (error) {
-      console.warn(`[BatchUpload] Could not create batch record: ${error.message}`);
+      console.warn(`[BatchUpload] Could not create batch record: ${sanitizeMongoError(error.message)}`);
     }
   }
 
@@ -225,21 +225,31 @@ const listPredictionHistory = async ({ limit = 25, sourceType = null } = {}) => 
     filter.sourceType = sourceType;
   }
 
-  const [records, total] = await Promise.all([
-    Prediction.find(filter)
-      .select('-__v')
-      .sort({ predictedAt: -1, createdAt: -1 })
-      .limit(safeLimit)
-      .populate('batchId', 'fileName fileSizeBytes rowCount status')
-      .lean(),
-    Prediction.countDocuments(filter)
-  ]);
+  try {
+    const [records, total] = await Promise.all([
+      Prediction.find(filter)
+        .select('-__v')
+        .sort({ predictedAt: -1, createdAt: -1 })
+        .limit(safeLimit)
+        .populate('batchId', 'fileName fileSizeBytes rowCount status')
+        .lean(),
+      Prediction.countDocuments(filter)
+    ]);
 
-  return {
-    data: records,
-    total,
-    databaseStatus: 'connected'
-  };
+    return {
+      data: records,
+      total,
+      databaseStatus: 'connected'
+    };
+  } catch (error) {
+    console.warn(`[Prediction] History query failed: ${sanitizeMongoError(error.message)}`);
+    return {
+      data: [],
+      total: 0,
+      databaseStatus: 'disconnected',
+      message: 'Database temporarily unavailable; prediction history could not be loaded.'
+    };
+  }
 };
 
 const listBatchUploads = async ({ limit = 20 } = {}) => {
@@ -254,16 +264,26 @@ const listBatchUploads = async ({ limit = 20 } = {}) => {
   }
 
   const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
-  const [batches, total] = await Promise.all([
-    BatchUpload.find().sort({ createdAt: -1 }).limit(safeLimit).lean(),
-    BatchUpload.countDocuments()
-  ]);
+  try {
+    const [batches, total] = await Promise.all([
+      BatchUpload.find().sort({ createdAt: -1 }).limit(safeLimit).lean(),
+      BatchUpload.countDocuments()
+    ]);
 
-  return {
-    data: batches,
-    total,
-    databaseStatus: 'connected'
-  };
+    return {
+      data: batches,
+      total,
+      databaseStatus: 'connected'
+    };
+  } catch (error) {
+    console.warn(`[BatchUpload] Query failed: ${sanitizeMongoError(error.message)}`);
+    return {
+      data: [],
+      total: 0,
+      databaseStatus: 'disconnected',
+      message: 'Database temporarily unavailable; batch upload metadata could not be loaded.'
+    };
+  }
 };
 
 module.exports = {
