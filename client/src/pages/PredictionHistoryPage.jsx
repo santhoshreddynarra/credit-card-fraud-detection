@@ -19,7 +19,14 @@ const formatDateTime = (iso) => {
   return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString();
 };
 
+const SOURCE_FILTERS = [
+  { key: '', label: 'All Sources' },
+  { key: 'single', label: 'Single' },
+  { key: 'batch', label: 'Batch' }
+];
+
 const PredictionHistoryPage = () => {
+  const [sourceFilter, setSourceFilter] = useState('');
   const [records, setRecords] = useState([]);
   const [statusMessage, setStatusMessage] = useState('');
   const [loading, setLoading] = useState(true);
@@ -29,7 +36,7 @@ const PredictionHistoryPage = () => {
     setLoading(true);
     setError(null);
     try {
-      const result = await fetchPredictionHistory(25);
+      const result = await fetchPredictionHistory(50, sourceFilter);
       setRecords(Array.isArray(result.data) ? result.data : []);
       setStatusMessage(result.message || '');
     } catch (err) {
@@ -42,7 +49,7 @@ const PredictionHistoryPage = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [sourceFilter]);
 
   useEffect(() => {
     loadHistory();
@@ -54,14 +61,29 @@ const PredictionHistoryPage = () => {
         <div>
           <h2 className="page-intro-title">Prediction Audit Log</h2>
           <p className="page-intro-desc">
-            Prediction records and batch summaries retrieved from <code>GET /api/predictions</code>.
+            Prediction metadata and batch summaries retrieved from <code>GET /api/predictions</code>.
           </p>
         </div>
 
-        <button type="button" className="btn" onClick={loadHistory} disabled={loading}>
-          <RefreshCw size={14} className={loading ? 'spin' : ''} />
-          <span>{loading ? 'Loading...' : 'Refresh History'}</span>
-        </button>
+        <div className="btn-group">
+          <div className="filter-pills" role="group" aria-label="Filter prediction history by source">
+            {SOURCE_FILTERS.map((opt) => (
+              <button
+                key={opt.key || 'all'}
+                type="button"
+                className={`filter-pill${sourceFilter === opt.key ? ' active' : ''}`}
+                onClick={() => setSourceFilter(opt.key)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <button type="button" className="btn" onClick={loadHistory} disabled={loading}>
+            <RefreshCw size={14} className={loading ? 'spin' : ''} />
+            <span>{loading ? 'Loading...' : 'Refresh'}</span>
+          </button>
+        </div>
       </div>
 
       <ErrorAlert message={error} onRetry={loadHistory} />
@@ -79,7 +101,7 @@ const PredictionHistoryPage = () => {
             title="No Prediction History Found"
             description={
               statusMessage ||
-              'No scored transactions or batch summaries are stored yet. History entries will appear here after running predictions in Phase 5.'
+              'No scored transactions or batch summaries are stored yet. Run a prediction on the Fraud Detection page to record history.'
             }
           />
         ) : (
@@ -90,6 +112,7 @@ const PredictionHistoryPage = () => {
                   <th>Timestamp</th>
                   <th>Selected Model</th>
                   <th>Source</th>
+                  <th>Batch / Details</th>
                   <th>Predicted Result</th>
                   <th>Fraud Probability</th>
                   <th>Risk Level</th>
@@ -103,6 +126,15 @@ const PredictionHistoryPage = () => {
                       ? `${(item.fraudProbability * 100).toFixed(2)}%`
                       : '—';
 
+                  const batchLabel =
+                    item.sourceType === 'batch'
+                      ? `${item.batchId?.fileName || 'Batch'} (${
+                          item.batchSummary?.totalProcessed ?? item.batchId?.rowCount ?? 0
+                        } rows)`
+                      : item.transactionSummary?.Amount !== undefined
+                        ? `Amount: ${item.transactionSummary.Amount}`
+                        : 'Single Tx';
+
                   return (
                     <tr key={item._id}>
                       <td>{formatDateTime(item.predictedAt || item.createdAt)}</td>
@@ -111,10 +143,8 @@ const PredictionHistoryPage = () => {
                       </td>
                       <td style={{ textTransform: 'capitalize' }}>
                         {item.sourceType || 'single'}
-                        {item.batchSummary?.totalProcessed
-                          ? ` (${item.batchSummary.totalProcessed} rows)`
-                          : ''}
                       </td>
+                      <td>{batchLabel}</td>
                       <td>
                         <StatusBadge
                           label={isFraud ? 'Fraudulent (1)' : 'Legitimate (0)'}

@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
-import { FileSpreadsheet, FileText, Info } from 'lucide-react';
+import { FileSpreadsheet, FileText } from 'lucide-react';
 import ModelSelector from '../components/models/ModelSelector';
 import ModelMetricsSummary from '../components/models/ModelMetricsSummary';
-import EmptyStateCard from '../components/common/EmptyStateCard';
 import ErrorAlert from '../components/common/ErrorAlert';
 import SingleTransactionForm from '../components/detection/SingleTransactionForm';
 import SinglePredictionResult from '../components/detection/SinglePredictionResult';
+import BatchCsvUpload from '../components/detection/BatchCsvUpload';
+import BatchPredictionResults from '../components/detection/BatchPredictionResults';
 import { useModels } from '../context/ModelContext';
-import { submitSinglePrediction } from '../services/predictionService';
+import { submitBatchPrediction, submitSinglePrediction } from '../services/predictionService';
 import {
   createEmptyTransactionValues,
   generateSubmissionId
@@ -15,10 +16,16 @@ import {
 
 const FraudDetectionPage = () => {
   const [mode, setMode] = useState('single');
+
   const [formValues, setFormValues] = useState(() => createEmptyTransactionValues());
   const [singleResult, setSingleResult] = useState(null);
   const [singleError, setSingleError] = useState(null);
   const [submittingSingle, setSubmittingSingle] = useState(false);
+
+  const [uploadedBatchRows, setUploadedBatchRows] = useState([]);
+  const [batchResult, setBatchResult] = useState(null);
+  const [batchError, setBatchError] = useState(null);
+  const [submittingBatch, setSubmittingBatch] = useState(false);
 
   const { selectedModel, selectedModelSummary, selectedModelDetails } = useModels();
 
@@ -50,6 +57,31 @@ const FraudDetectionPage = () => {
     setFormValues(createEmptyTransactionValues());
     setSingleResult(null);
     setSingleError(null);
+  };
+
+  const handleRunBatch = async ({ fileName, fileSizeBytes, transactions }) => {
+    if (!selectedModel || submittingBatch) return;
+    setSubmittingBatch(true);
+    setBatchError(null);
+    setUploadedBatchRows(transactions);
+
+    try {
+      const response = await submitBatchPrediction(
+        selectedModel,
+        { fileName, fileSizeBytes, transactions },
+        generateSubmissionId()
+      );
+      setBatchResult(response.data);
+    } catch (err) {
+      setBatchResult(null);
+      setBatchError(
+        err.response?.data?.message ||
+          err.message ||
+          'Batch prediction failed.'
+      );
+    } finally {
+      setSubmittingBatch(false);
+    }
   };
 
   return (
@@ -123,13 +155,26 @@ const FraudDetectionPage = () => {
           />
         </>
       ) : (
-        <section className="card" style={{ marginBottom: '1.35rem' }}>
-          <EmptyStateCard
-            icon={Info}
-            title="Batch CSV Upload UI Loading Next"
-            description="Batch CSV template download, validation, preview, filtering, and export are added in the next milestone."
+        <>
+          <ErrorAlert message={batchError} />
+
+          <BatchCsvUpload
+            selectedModel={selectedModel}
+            selectedModelDisplayName={selectedModelSummary?.display_name}
+            onRunBatchPrediction={handleRunBatch}
+            isSubmitting={submittingBatch}
+            onClearResults={() => {
+              setBatchResult(null);
+              setBatchError(null);
+              setUploadedBatchRows([]);
+            }}
           />
-        </section>
+
+          <BatchPredictionResults
+            batchResult={batchResult}
+            uploadedTransactions={uploadedBatchRows}
+          />
+        </>
       )}
 
       <div style={{ marginTop: '1.35rem' }}>
