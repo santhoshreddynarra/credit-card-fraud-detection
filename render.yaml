@@ -1,0 +1,54 @@
+services:
+  - type: web
+    name: fraudshield-ml-service
+    runtime: python
+    rootDir: ml-service
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: ENV
+        value: production
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: ML_SERVICE_API_KEY
+        sync: false
+      - key: ARTIFACTS_DIR
+        value: app/artifacts
+      - key: DATA_DIR
+        value: data
+      - key: DATASET_PATH
+        value: data/creditcard.csv
+      - key: RISK_THRESHOLD_MEDIUM
+        value: "0.3"
+      - key: RISK_THRESHOLD_HIGH
+        value: "0.7"
+
+  - type: web
+    name: fraudshield-server
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: ML_SERVICE_URL
+        sync: false
+      - key: ML_SERVICE_API_KEY
+        sync: false
+      - key: CLIENT_URL
+        sync: false
+      - key: ML_SERVICE_TIMEOUT_MS
+        value: "15000"
+      - key: ML_SERVICE_BATCH_TIMEOUT_MS
+        value: "60000"
+      - key: PREDICT_RATE_LIMIT_WINDOW_MS
+        value: "60000"
+      - key: PREDICT_RATE_LIMIT_MAX
+        value: "60"
+      - key: BATCH_RATE_LIMIT_MAX
+        value: "20"

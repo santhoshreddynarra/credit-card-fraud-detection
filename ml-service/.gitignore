@@ -8,6 +8,7 @@ ENV/
 .env
 .env.*
 !.env.example
+!.env.*.example
 
 # Datasets
 *.csv
