@@ -5,54 +5,132 @@ import http from 'node:http';
 import apiClient from '../src/services/api.js';
 import { fetchSystemHealth } from '../src/services/healthService.js';
 import { fetchModelMetrics, fetchModels } from '../src/services/modelService.js';
-import { fetchPredictionHistory } from '../src/services/predictionService.js';
+import {
+  fetchPredictionHistory,
+  fetchSampleTransaction,
+  submitBatchPrediction,
+  submitSinglePrediction
+} from '../src/services/predictionService.js';
+import { REQUIRED_TRANSACTION_FEATURES } from '../src/utils/transactionSchema.js';
+
+const makeFeatures = () => {
+  const f = {};
+  REQUIRED_TRANSACTION_FEATURES.forEach((col, i) => {
+    f[col] = i * 0.25;
+  });
+  return f;
+};
 
 const startStubBackend = () =>
   new Promise((resolve) => {
     const server = http.createServer((req, res) => {
-      res.setHeader('Content-Type', 'application/json');
+      let rawBody = '';
+      req.on('data', (chunk) => {
+        rawBody += chunk;
+      });
+      req.on('end', () => {
+        res.setHeader('Content-Type', 'application/json');
 
-      if (req.url === '/api/health') {
-        res.end(JSON.stringify({ success: true, status: 'ok', mlService: { status: 'connected' } }));
-        return;
-      }
+        if (req.url === '/api/health') {
+          res.end(JSON.stringify({ success: true, status: 'ok', mlService: { status: 'connected' } }));
+          return;
+        }
 
-      if (req.url === '/api/models') {
-        res.end(
-          JSON.stringify({
-            success: true,
-            totalModels: 2,
-            models: [
-              { model_name: 'logistic_regression', display_name: 'Logistic Regression', available: true },
-              { model_name: 'xgboost', display_name: 'XGBoost Classifier', available: true }
-            ],
-            loadErrors: { random_forest: 'Simulated missing artifact' }
-          })
-        );
-        return;
-      }
+        if (req.url === '/api/models') {
+          res.end(
+            JSON.stringify({
+              success: true,
+              totalModels: 2,
+              models: [
+                { model_name: 'logistic_regression', display_name: 'Logistic Regression', available: true },
+                { model_name: 'xgboost', display_name: 'XGBoost Classifier', available: true }
+              ],
+              loadErrors: { random_forest: 'Simulated missing artifact' }
+            })
+          );
+          return;
+        }
 
-      if (req.url === '/api/models/xgboost/metrics') {
-        res.end(
-          JSON.stringify({
-            success: true,
-            model: {
-              model_name: 'xgboost',
-              display_name: 'XGBoost Classifier',
-              metrics: { test_metrics: { pr_auc: 0.829049 } }
-            }
-          })
-        );
-        return;
-      }
+        if (req.url === '/api/models/xgboost/metrics') {
+          res.end(
+            JSON.stringify({
+              success: true,
+              model: {
+                model_name: 'xgboost',
+                display_name: 'XGBoost Classifier',
+                metrics: { test_metrics: { pr_auc: 0.829049 } }
+              }
+            })
+          );
+          return;
+        }
 
-      if (req.url?.startsWith('/api/predictions')) {
-        res.end(JSON.stringify({ success: true, data: [], total: 0 }));
-        return;
-      }
+        if (req.url === '/api/predictions/samples/legitimate') {
+          res.end(
+            JSON.stringify({
+              success: true,
+              sample: {
+                sample_type: 'legitimate',
+                sample_index: 0,
+                total_available: 10,
+                class_excluded: true,
+                features: makeFeatures()
+              }
+            })
+          );
+          return;
+        }
 
-      res.statusCode = 404;
-      res.end(JSON.stringify({ success: false, message: 'Not found' }));
+        if (req.url === '/api/predictions/single' && req.method === 'POST') {
+          const parsed = JSON.parse(rawBody);
+          res.end(
+            JSON.stringify({
+              success: true,
+              data: {
+                model_name: parsed.model_name,
+                prediction: 0,
+                is_fraud: false,
+                fraud_probability: 0.02,
+                risk_level: 'LOW',
+                submissionHeader: req.headers['x-submission-id'] || null
+              }
+            })
+          );
+          return;
+        }
+
+        if (req.url === '/api/predictions/batch' && req.method === 'POST') {
+          const parsed = JSON.parse(rawBody);
+          res.end(
+            JSON.stringify({
+              success: true,
+              data: {
+                model_name: parsed.model_name,
+                total_processed: parsed.transactions.length,
+                fraud_count: 0,
+                legitimate_count: parsed.transactions.length,
+                fraud_rate: 0,
+                predictions: parsed.transactions.map((_, idx) => ({
+                  row_index: idx,
+                  prediction: 0,
+                  is_fraud: false,
+                  fraud_probability: 0.01,
+                  risk_level: 'LOW'
+                }))
+              }
+            })
+          );
+          return;
+        }
+
+        if (req.url?.startsWith('/api/predictions')) {
+          res.end(JSON.stringify({ success: true, data: [], total: 0 }));
+          return;
+        }
+
+        res.statusCode = 404;
+        res.end(JSON.stringify({ success: false, message: 'Not found' }));
+      });
     });
 
     server.listen(0, '127.0.0.1', () => {
@@ -86,10 +164,23 @@ test('Frontend API service modules integrate with Express endpoints and propagat
   assert.equal(metricsRes.model.model_name, 'xgboost');
   assert.equal(metricsRes.model.metrics.test_metrics.pr_auc, 0.829049);
 
-  const historyRes = await fetchPredictionHistory(10);
+  const sampleRes = await fetchSampleTransaction('legitimate');
+  assert.equal(sampleRes.sample.class_excluded, true);
+
+  const singleRes = await submitSinglePrediction('xgboost', makeFeatures(), 'sub-123');
+  assert.equal(singleRes.data.model_name, 'xgboost');
+  assert.equal(singleRes.data.submissionHeader, 'sub-123');
+
+  const batchRes = await submitBatchPrediction(
+    'xgboost',
+    { fileName: 'test.csv', fileSizeBytes: 256, transactions: [makeFeatures(), makeFeatures()] },
+    'sub-456'
+  );
+  assert.equal(batchRes.data.total_processed, 2);
+
+  const historyRes = await fetchPredictionHistory(10, 'batch');
   assert.deepEqual(historyRes.data, []);
 
-  // Verify 404 from backend surfaces cleanly to callers
   await assert.rejects(() => fetchModelMetrics('unknown_model'), (err) => {
     assert.equal(err.response?.status, 404);
     return true;
