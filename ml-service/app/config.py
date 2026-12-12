@@ -56,3 +56,12 @@ MODEL_DISPLAY_NAMES = {
     "xgboost": "XGBoost Classifier",
 }
 DEFAULT_DECISION_THRESHOLD = 0.5
+
+# Demonstration risk classification thresholds (not banking or regulatory standards)
+RISK_THRESHOLD_MEDIUM = float(os.getenv("RISK_THRESHOLD_MEDIUM", "0.3"))
+RISK_THRESHOLD_HIGH = float(os.getenv("RISK_THRESHOLD_HIGH", "0.7"))
+RISK_THRESHOLDS_NOTE = (
+    f"Demonstration risk thresholds (LOW < {RISK_THRESHOLD_MEDIUM}, "
+    f"MEDIUM >= {RISK_THRESHOLD_MEDIUM} and < {RISK_THRESHOLD_HIGH}, "
+    f"HIGH >= {RISK_THRESHOLD_HIGH}); not banking standards."
+)

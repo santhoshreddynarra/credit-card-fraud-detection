@@ -1,11 +1,17 @@
 """FastAPI application entry point for the FraudShield ML service."""
 
 from datetime import datetime, timezone
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import ALLOWED_ORIGINS, ENV, FEATURE_COLUMNS
-from app.schemas import HealthResponse
+from app.prediction.registry import ModelLoadError, ModelNotFoundError, ModelRegistry
+from app.schemas import (
+    HealthResponse,
+    ModelMetricsResponse,
+    ModelsListResponse,
+    ModelSummaryResponse,
+)
 
 app = FastAPI(
     title="FraudShield ML Service",
@@ -13,7 +19,7 @@ app = FastAPI(
         "Python FastAPI machine learning microservice for the FraudShield "
         "Credit Card Fraud Detection System."
     ),
-    version="0.1.0",
+    version="0.3.0",
 )
 
 app.add_middleware(
@@ -24,30 +30,81 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Shared registry instance initialized on startup; can be overridden in tests.
+_model_registry = ModelRegistry()
+
+
+def get_registry() -> ModelRegistry:
+    """Dependency returning the active ModelRegistry instance."""
+    return _model_registry
+
 
 @app.get("/", tags=["Service"])
 def root() -> dict:
     """Return basic service metadata without exposing internal paths or fake metrics."""
     return {
         "service": "fraudshield-ml-service",
-        "version": "0.1.0",
-        "phase": "phase-1-foundation",
+        "version": "0.3.0",
+        "phase": "phase-3-api-integration",
         "health_endpoint": "/health",
+        "docs_url": "/docs",
     }
 
 
 @app.get("/health", response_model=HealthResponse, tags=["Health"])
-def health_check() -> HealthResponse:
-    """Return live FastAPI service readiness and Phase 1 model status."""
+def health_check(registry: ModelRegistry = Depends(get_registry)) -> HealthResponse:
+    """Return live FastAPI service readiness and loaded model availability."""
+    available = registry.available_model_names()
     return HealthResponse(
         status="ok",
         service="fraudshield-ml-service",
         environment=ENV,
-        version="0.1.0",
-        phase="phase-1-foundation",
-        models_loaded=False,
-        available_models=[],
+        version="0.3.0",
+        phase="phase-3-api-integration",
+        ml_service_available=len(available) > 0,
+        models_loaded=len(available) > 0,
+        available_models=available,
         expected_feature_count=len(FEATURE_COLUMNS),
         target_column_excluded_from_input=True,
         timestamp=datetime.now(timezone.utc).isoformat(),
     )
+
+
+@app.get("/models", response_model=ModelsListResponse, tags=["Models"])
+def list_models(registry: ModelRegistry = Depends(get_registry)) -> ModelsListResponse:
+    """Return dynamically discovered, loadable ML models and their test metrics."""
+    models = [
+        ModelSummaryResponse(
+            model_name=item["model_name"],
+            display_name=item["display_name"],
+            available=True,
+            algorithm=item.get("algorithm"),
+            imbalance_strategy=item.get("imbalance_strategy"),
+            feature_count=item.get("feature_count"),
+            decision_threshold=float(item.get("decision_threshold", 0.5)),
+            trained_at=item.get("trained_at"),
+            metrics=item.get("test_metrics", {}),
+        )
+        for item in registry.list_models()
+    ]
+    return ModelsListResponse(
+        total_models=len(models),
+        models=models,
+        load_errors=registry.load_errors,
+    )
+
+
+@app.get("/models/{model_name}/metrics", response_model=ModelMetricsResponse, tags=["Models"])
+def get_model_metrics(
+    model_name: str,
+    registry: ModelRegistry = Depends(get_registry),
+) -> ModelMetricsResponse:
+    """Return saved training and test evaluation metrics for a registered model."""
+    try:
+        result = registry.get_model_metrics(model_name)
+    except ModelNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ModelLoadError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    return ModelMetricsResponse(**result)
