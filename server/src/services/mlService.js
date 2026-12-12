@@ -63,11 +63,31 @@ const translateMlError = (error, defaultContext) => {
   return err;
 };
 
+const assertMlConfigured = () => {
+  if (env.mlServiceConfigured === false || !env.mlServiceUrl) {
+    const err = new Error(
+      env.mlServiceConfigError || 'ML_SERVICE_URL is not configured for the Express backend.'
+    );
+    err.statusCode = 503;
+    throw err;
+  }
+};
+
 const checkMlHealth = async () => {
+  if (env.mlServiceConfigured === false || !env.mlServiceUrl) {
+    return {
+      status: 'not_configured',
+      configured: false,
+      url: null,
+      error: env.mlServiceConfigError || 'ML_SERVICE_URL is not configured.'
+    };
+  }
+
   try {
     const response = await mlClient.get('/health');
     return {
       status: 'connected',
+      configured: true,
       url: env.mlServiceUrl,
       details: response.data
     };
@@ -78,6 +98,7 @@ const checkMlHealth = async () => {
 
     return {
       status: 'unreachable',
+      configured: true,
       url: env.mlServiceUrl,
       error: reason
     };
@@ -85,6 +106,7 @@ const checkMlHealth = async () => {
 };
 
 const listModels = async () => {
+  assertMlConfigured();
   try {
     const response = await mlClient.get('/models');
     return response.data;
@@ -94,6 +116,7 @@ const listModels = async () => {
 };
 
 const getModelMetrics = async (modelName) => {
+  assertMlConfigured();
   try {
     const response = await mlClient.get(`/models/${encodeURIComponent(modelName)}/metrics`);
     return response.data;
@@ -103,6 +126,7 @@ const getModelMetrics = async (modelName) => {
 };
 
 const predictSingle = async (payload) => {
+  assertMlConfigured();
   try {
     const response = await mlClient.post('/predict', payload);
     return response.data;
@@ -112,6 +136,7 @@ const predictSingle = async (payload) => {
 };
 
 const predictBatch = async (payload) => {
+  assertMlConfigured();
   try {
     const response = await mlClient.post('/predict/batch', payload, {
       timeout: env.mlServiceBatchTimeoutMs
@@ -123,6 +148,7 @@ const predictBatch = async (payload) => {
 };
 
 const getSampleTransaction = async (sampleType, index = null) => {
+  assertMlConfigured();
   try {
     const params = index !== null && index !== undefined ? { index } : {};
     const response = await mlClient.get(`/samples/${encodeURIComponent(sampleType)}`, { params });
@@ -133,6 +159,7 @@ const getSampleTransaction = async (sampleType, index = null) => {
 };
 
 const getDatasetAnalytics = async (feature = 'V14') => {
+  assertMlConfigured();
   try {
     const response = await mlClient.get('/analytics/dataset', { params: { feature } });
     return response.data;
@@ -142,6 +169,7 @@ const getDatasetAnalytics = async (feature = 'V14') => {
 };
 
 const getModelsAnalytics = async () => {
+  assertMlConfigured();
   try {
     const response = await mlClient.get('/analytics/models');
     return response.data;
@@ -151,6 +179,7 @@ const getModelsAnalytics = async () => {
 };
 
 const getModelAnalytics = async (modelName) => {
+  assertMlConfigured();
   try {
     const response = await mlClient.get(`/analytics/models/${encodeURIComponent(modelName)}`);
     return response.data;
@@ -160,6 +189,7 @@ const getModelAnalytics = async (modelName) => {
 };
 
 const getModelConfusionMatrix = async (modelName) => {
+  assertMlConfigured();
   try {
     const response = await mlClient.get(
       `/analytics/models/${encodeURIComponent(modelName)}/confusion-matrix`
@@ -171,6 +201,7 @@ const getModelConfusionMatrix = async (modelName) => {
 };
 
 const getModelFeatureImportance = async (modelName, topN = 15) => {
+  assertMlConfigured();
   try {
     const response = await mlClient.get(
       `/analytics/models/${encodeURIComponent(modelName)}/feature-importance`,

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 
 const app = require('../src/app');
+const env = require('../src/config/env');
 const mlService = require('../src/services/mlService');
 const { createRateLimiter } = require('../src/middleware/rateLimiter');
 const { DATASET_FEATURES } = require('../src/utils/constants');
@@ -123,4 +124,48 @@ test('Rate limiter middleware enforces maxRequests and returns 429 with Retry-Af
   assert.equal(r3.status, 429);
   assert.ok(Number(r3.headers.get('retry-after')) >= 1);
   assert.equal(r3.headers.get('x-ratelimit-remaining'), '0');
+});
+
+test('Production origin matching and ML URL validation reject localhost fallbacks cleanly', async (t) => {
+  const prodOrigins = env.parseAllowedOrigins(
+    'https://client-taupe-seven-57.vercel.app/, https://client-*-santhoshreddynarra45-3425s-projects.vercel.app, http://localhost:5173',
+    'production'
+  );
+  assert.equal(prodOrigins.includes('http://localhost:5173'), false);
+  assert.equal(
+    env.isOriginAllowed('https://client-taupe-seven-57.vercel.app', prodOrigins),
+    true
+  );
+  assert.equal(
+    env.isOriginAllowed(
+      'https://client-56yhoh198-santhoshreddynarra45-3425s-projects.vercel.app',
+      prodOrigins
+    ),
+    true
+  );
+  assert.equal(env.isOriginAllowed('https://evil.vercel.app', prodOrigins), false);
+
+  const prodMissingMl = env.resolveMlServiceConfig('', 'production');
+  assert.equal(prodMissingMl.configured, false);
+  const prodLocalMl = env.resolveMlServiceConfig('http://localhost:5000', 'production');
+  assert.equal(prodLocalMl.configured, false);
+  const prodValidMl = env.resolveMlServiceConfig('https://fraudshield-ml.onrender.com/', 'production');
+  assert.equal(prodValidMl.configured, true);
+  assert.equal(prodValidMl.url, 'https://fraudshield-ml.onrender.com');
+
+  const origConfigured = env.mlServiceConfigured;
+  const origUrl = env.mlServiceUrl;
+  const origErr = env.mlServiceConfigError;
+  t.after(() => {
+    env.mlServiceConfigured = origConfigured;
+    env.mlServiceUrl = origUrl;
+    env.mlServiceConfigError = origErr;
+  });
+
+  env.mlServiceConfigured = false;
+  env.mlServiceUrl = '';
+  env.mlServiceConfigError = 'ML_SERVICE_URL is not configured in production.';
+  const health = await mlService.checkMlHealth();
+  assert.equal(health.status, 'not_configured');
+  assert.equal(health.configured, false);
 });

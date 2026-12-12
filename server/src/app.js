@@ -15,19 +15,17 @@ app.use(securityHeaders);
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin) {
+      if (!origin || env.isOriginAllowed(origin, env.allowedOrigins)) {
         return callback(null, true);
       }
-      const normalizedOrigin = origin.replace(/\/+$/, '');
-      if (env.allowedOrigins.includes(normalizedOrigin)) {
-        return callback(null, true);
-      }
+      console.warn(`[CORS] Rejected origin: ${origin}`);
       const err = new Error(`Origin ${origin} is not allowed by CORS`);
       err.statusCode = 403;
       return callback(err);
     },
     methods: ['GET', 'POST', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'X-Submission-Id'],
+    allowedHeaders: ['Content-Type', 'X-Submission-Id', 'X-Request-Id'],
+    optionsSuccessStatus: 204,
     credentials: false
   })
 );

@@ -18,7 +18,19 @@ const startServer = async () => {
 
   const server = app.listen(env.port, () => {
     console.log(`[Express] FraudShield backend listening on port ${env.port} (${env.nodeEnv})`);
-    console.log(`[Express] Configured ML service URL: ${env.mlServiceUrl}`);
+    console.log(
+      `[Express] Configured ML service URL: ${env.mlServiceUrl || '<not configured>'}`
+    );
+    if (env.nodeEnv === 'production') {
+      if (env.allowedOrigins.length === 0) {
+        console.warn(
+          '[Express] Warning: CLIENT_URL is not configured in production; browser origins will be rejected by CORS (403).'
+        );
+      }
+      if (!env.mlServiceConfigured) {
+        console.warn(`[Express] Warning: ${env.mlServiceConfigError}`);
+      }
+    }
   });
 
   const shutdown = async (signal) => {
