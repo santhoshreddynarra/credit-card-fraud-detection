@@ -717,3 +717,138 @@
   border-color: var(--accent-blue);
   color: #ffffff;
 }
+
+.explainer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.9rem;
+  margin-bottom: 1rem;
+}
+
+.explainer-item {
+  padding: 0.9rem 1rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-canvas);
+}
+
+.explainer-item h4 {
+  margin: 0 0 0.3rem;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
+.explainer-item p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.cm-legend-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.cm-legend-box {
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+}
+
+.cm-legend-box.tp {
+  background-color: var(--accent-blue-soft);
+  border-color: #bfdbfe;
+  color: #1e3a8a;
+}
+
+.cm-legend-box.tn {
+  background-color: #f0fdf4;
+  border-color: var(--legit-green-border);
+  color: #14532d;
+}
+
+.cm-legend-box.fp {
+  background-color: #fffbeb;
+  border-color: var(--warn-amber-border);
+  color: #78350f;
+}
+
+.cm-legend-box.fn {
+  background-color: #fef2f2;
+  border-color: var(--fraud-red-border);
+  color: #7f1d1d;
+}
+
+.cm-matrix-grid {
+  display: grid;
+  grid-template-columns: 100px 1fr 1fr;
+  gap: 0.5rem;
+  align-items: stretch;
+  font-size: 0.82rem;
+}
+
+.cm-header-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 0.45rem;
+  background-color: var(--bg-canvas);
+  border-radius: var(--radius-sm);
+}
+
+.cm-cell {
+  border-radius: var(--radius-md);
+  padding: 0.85rem 0.65rem;
+  text-align: center;
+  border: 1px solid transparent;
+}
+
+.cm-cell-count {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.cm-cell-sub {
+  font-size: 0.73rem;
+  margin-top: 0.2rem;
+}
+
+.heatmap-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.heatmap-table {
+  border-collapse: collapse;
+  font-size: 0.72rem;
+  width: 100%;
+}
+
+.heatmap-table th,
+.heatmap-table td {
+  padding: 0.35rem 0.4rem;
+  text-align: center;
+  border: 1px solid #ffffff;
+  min-width: 48px;
+}
+
+.heatmap-table th {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.metric-help-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  cursor: help;
+}
