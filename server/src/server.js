@@ -16,8 +16,8 @@ const startServer = async () => {
     );
   }
 
-  const server = app.listen(env.port, () => {
-    console.log(`[Express] FraudShield backend listening on port ${env.port} (${env.nodeEnv})`);
+  const server = app.listen(env.port, env.host, () => {
+    console.log(`[Express] FraudShield backend listening on ${env.host}:${env.port} (${env.nodeEnv})`);
     console.log(
       `[Express] Configured ML service URL: ${env.mlServiceUrl || '<not configured>'}`
     );

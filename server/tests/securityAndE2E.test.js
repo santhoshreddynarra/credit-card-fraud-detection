@@ -100,7 +100,39 @@ test('Security headers, CORS enforcement, modelName validation, and large batch 
   const body = await res.json();
   assert.equal(body.data.total_processed, 500);
   assert.equal(body.data.fileName, 'path.csv');
-  assert.equal(capturedTimeout, 60000);
+  assert.equal(capturedTimeout, env.mlServiceBatchTimeoutMs);
+
+  // Invalid threshold -> 400
+  res = await fetch(`${baseUrl}/api/predictions/single`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model_name: 'xgboost', threshold: 1.2, ...buildTx() })
+  });
+  assert.equal(res.status, 400);
+
+  // Valid custom threshold forwarded to FastAPI
+  let capturedPayload = null;
+  mlService.mlClient.post = async (url, payload) => {
+    capturedPayload = payload;
+    return {
+      data: {
+        model_name: payload.model_name,
+        display_name: 'Random Forest Classifier',
+        prediction: 1,
+        is_fraud: true,
+        fraud_probability: 0.4,
+        risk_level: 'MEDIUM',
+        threshold: payload.threshold
+      }
+    };
+  };
+  res = await fetch(`${baseUrl}/api/predictions/single`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model_name: 'random_forest', threshold: 0.35, ...buildTx() })
+  });
+  assert.equal(res.status, 200);
+  assert.equal(capturedPayload.threshold, 0.35);
 });
 
 test('Rate limiter middleware enforces maxRequests and returns 429 with Retry-After', async (t) => {
@@ -139,8 +171,20 @@ test('Explicit CORS origin allowlist, OPTIONS preflight methods/headers, and pro
     ),
     true
   );
-  assert.equal(env.isOriginAllowed('https://client-taupe-seven-57.vercel.app', prodOrigins), true);
-  assert.equal(env.isOriginAllowed('https://evil.vercel.app', prodOrigins), false);
+  assert.equal(env.isOriginAllowed('https://client-taupe-seven-57.vercel.app', prodOrigins, 'production'), true);
+  assert.equal(
+    env.isOriginAllowed(
+      'https://client-abc123xyz-santhoshreddynarra45-3425s-projects.vercel.app',
+      prodOrigins,
+      'production'
+    ),
+    true
+  );
+  assert.equal(env.isOriginAllowed('https://evil.vercel.app', prodOrigins, 'production'), false);
+  assert.equal(
+    env.isOriginAllowed('https://client-abc123xyz-otherteam.vercel.app', prodOrigins, 'production'),
+    false
+  );
 
   // Verify OPTIONS preflight returns 204 and GET returns exact single Access-Control-Allow-Origin
   const origAllowed = env.allowedOrigins;
@@ -198,4 +242,30 @@ test('Explicit CORS origin allowlist, OPTIONS preflight methods/headers, and pro
   const health = await mlService.checkMlHealth();
   assert.equal(health.status, 'not_configured');
   assert.equal(health.configured, false);
+
+  // Verify incompatible upstream ML health contract (e.g. legacy Flask service) is caught honestly
+  const originalGet = mlService.mlClient.get;
+  t.after(() => {
+    mlService.mlClient.get = originalGet;
+  });
+  env.mlServiceConfigured = true;
+  env.mlServiceUrl = 'https://legacy-service.example.com';
+
+  mlService.mlClient.get = async () => ({
+    data: { status: 'healthy', model_loaded: true, feature_count: 30 }
+  });
+  const incompatibleHealth = await mlService.checkMlHealth();
+  assert.equal(incompatibleHealth.status, 'incompatible');
+
+  mlService.mlClient.get = async () => ({
+    data: { service: 'fraudshield-ml-service', models_loaded: false, available_models: [] }
+  });
+  const degradedHealth = await mlService.checkMlHealth();
+  assert.equal(degradedHealth.status, 'degraded');
+
+  mlService.mlClient.get = async () => ({
+    data: { service: 'fraudshield-ml-service', models_loaded: true, available_models: ['xgboost'] }
+  });
+  const validHealth = await mlService.checkMlHealth();
+  assert.equal(validHealth.status, 'connected');
 });

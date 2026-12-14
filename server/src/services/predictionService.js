@@ -6,6 +6,7 @@ const mlService = require('./mlService');
 const { MAX_CSV_BYTES, parseAndValidateCsvText } = require('../utils/csvParser');
 const {
   extractModelName,
+  extractOptionalThreshold,
   validateBatchTransactionsPayload,
   validateSingleTransactionPayload
 } = require('../utils/transactionValidator');
@@ -104,6 +105,7 @@ const runBatchPrediction = async (body, submissionKey = null) => {
   claimSubmissionKey(submissionKey);
 
   const modelName = extractModelName(body);
+  const threshold = extractOptionalThreshold(body);
   let transactions = [];
   let hadTargetColumn = false;
   let inferredBytes = 0;
@@ -157,6 +159,7 @@ const runBatchPrediction = async (body, submissionKey = null) => {
   try {
     mlResult = await mlService.predictBatch({
       model_name: modelName,
+      ...(threshold !== null ? { threshold } : {}),
       transactions
     });
   } catch (error) {

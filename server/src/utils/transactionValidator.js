@@ -66,12 +66,27 @@ const extractAndValidateFeatures = (rawRecord, rowLabel = 'Transaction', rowNumb
   return sanitized;
 };
 
+const extractOptionalThreshold = (body) => {
+  if (!body || body.threshold === undefined || body.threshold === null || body.threshold === '') {
+    return null;
+  }
+  if (typeof body.threshold === 'boolean') {
+    throw createValidationError('threshold must be a finite number strictly between 0 and 1.');
+  }
+  const parsed = Number(body.threshold);
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed >= 1) {
+    throw createValidationError('threshold must be a finite number strictly between 0 and 1.');
+  }
+  return parsed;
+};
+
 const validateSingleTransactionPayload = (body) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw createValidationError('Request body must be a JSON object.');
   }
 
   const modelName = extractModelName(body);
+  const threshold = extractOptionalThreshold(body);
   const featureSource =
     body.features && typeof body.features === 'object' && !Array.isArray(body.features)
       ? body.features
@@ -80,6 +95,7 @@ const validateSingleTransactionPayload = (body) => {
   const features = extractAndValidateFeatures(featureSource, 'Transaction');
   return {
     model_name: modelName,
+    ...(threshold !== null ? { threshold } : {}),
     ...features
   };
 };
@@ -90,6 +106,7 @@ const validateBatchTransactionsPayload = (body) => {
   }
 
   const modelName = extractModelName(body);
+  const threshold = extractOptionalThreshold(body);
   if (!Array.isArray(body.transactions) || body.transactions.length === 0) {
     throw createValidationError('transactions must be a non-empty array of transaction objects.');
   }
@@ -104,12 +121,14 @@ const validateBatchTransactionsPayload = (body) => {
 
   return {
     model_name: modelName,
+    ...(threshold !== null ? { threshold } : {}),
     transactions: validatedTransactions
   };
 };
 
 module.exports = {
   extractModelName,
+  extractOptionalThreshold,
   validateSingleTransactionPayload,
   validateBatchTransactionsPayload
 };

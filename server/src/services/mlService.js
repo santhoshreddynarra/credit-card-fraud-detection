@@ -109,11 +109,38 @@ const checkMlHealth = async () => {
 
   try {
     const response = await mlClient.get('/health');
+    const details = response.data;
+    const isFraudShieldFastApi =
+      Boolean(details && typeof details === 'object') &&
+      details.service === 'fraudshield-ml-service' &&
+      typeof details.models_loaded === 'boolean';
+
+    if (!isFraudShieldFastApi) {
+      return {
+        status: 'incompatible',
+        configured: true,
+        url: env.mlServiceUrl,
+        error:
+          'Upstream service at ML_SERVICE_URL does not match FraudShield FastAPI ml-service (/health contract mismatch). Update ML_SERVICE_URL on Render.',
+        details
+      };
+    }
+
+    if (!details.models_loaded) {
+      return {
+        status: 'degraded',
+        configured: true,
+        url: env.mlServiceUrl,
+        error: 'FastAPI ML service is reachable, but zero trained model artifacts are loaded.',
+        details
+      };
+    }
+
     return {
       status: 'connected',
       configured: true,
       url: env.mlServiceUrl,
-      details: response.data
+      details
     };
   } catch (error) {
     const reason = error.response

@@ -4,6 +4,8 @@ const dotenv = require('dotenv');
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
 const LOCALHOST_URL_REGEX = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i;
+const VERCEL_PROJECT_PREVIEW_ORIGIN_REGEX =
+  /^https:\/\/client-[a-z0-9-]+-santhoshreddynarra45-3425s-projects\.vercel\.app$/i;
 const nodeEnv = process.env.NODE_ENV || 'development';
 
 const PRODUCTION_FRONTEND_ORIGINS = [
@@ -31,10 +33,16 @@ const parseAllowedOrigins = (rawClientUrl, environment) => {
   return Array.from(new Set([...configured, ...DEV_FRONTEND_ORIGINS]));
 };
 
-const isOriginAllowed = (origin, allowedOrigins = []) => {
+const isOriginAllowed = (origin, allowedOrigins = [], environment = nodeEnv) => {
   if (!origin) return true;
   const normalized = String(origin).trim().replace(/\/+$/, '');
-  return allowedOrigins.includes(normalized);
+  if (allowedOrigins.includes(normalized)) {
+    return true;
+  }
+  if (environment === 'production' && VERCEL_PROJECT_PREVIEW_ORIGIN_REGEX.test(normalized)) {
+    return true;
+  }
+  return false;
 };
 
 const resolveMlServiceConfig = (rawUrl, environment) => {
@@ -69,6 +77,7 @@ const resolveMlServiceConfig = (rawUrl, environment) => {
 const mlConfig = resolveMlServiceConfig(process.env.ML_SERVICE_URL, nodeEnv);
 
 const env = {
+  host: (process.env.HOST || '0.0.0.0').trim(),
   port: Number(process.env.PORT) || 8000,
   nodeEnv,
   mongodbUri: (process.env.MONGODB_URI || '').trim(),
@@ -77,8 +86,8 @@ const env = {
   mlServiceUrl: mlConfig.url,
   mlServiceConfigured: mlConfig.configured,
   mlServiceConfigError: mlConfig.error,
-  mlServiceTimeoutMs: Number(process.env.ML_SERVICE_TIMEOUT_MS) || 35000,
-  mlServiceBatchTimeoutMs: Number(process.env.ML_SERVICE_BATCH_TIMEOUT_MS) || 60000,
+  mlServiceTimeoutMs: Number(process.env.ML_SERVICE_TIMEOUT_MS) || 60000,
+  mlServiceBatchTimeoutMs: Number(process.env.ML_SERVICE_BATCH_TIMEOUT_MS) || 90000,
   mlServiceApiKey: (process.env.ML_SERVICE_API_KEY || '').trim(),
   allowedOrigins: parseAllowedOrigins(process.env.CLIENT_URL, nodeEnv),
   predictRateLimitWindowMs: Number(process.env.PREDICT_RATE_LIMIT_WINDOW_MS) || 60000,
@@ -86,6 +95,7 @@ const env = {
   batchRateLimitMax: Number(process.env.BATCH_RATE_LIMIT_MAX) || 20,
   PRODUCTION_FRONTEND_ORIGINS,
   DEV_FRONTEND_ORIGINS,
+  VERCEL_PROJECT_PREVIEW_ORIGIN_REGEX,
   isOriginAllowed,
   isLocalhostUrl,
   parseAllowedOrigins,
