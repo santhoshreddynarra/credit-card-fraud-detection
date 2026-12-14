@@ -58,7 +58,14 @@ class ModelRegistry:
         resolved_dest.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
             for member in zf.infolist():
-                target = (resolved_dest / member.filename).resolve()
+                normalized = member.filename.replace("\\", "/").lstrip("/")
+                if normalized.startswith("app/artifacts/"):
+                    normalized = normalized[len("app/artifacts/") :]
+                elif normalized.startswith("artifacts/"):
+                    normalized = normalized[len("artifacts/") :]
+                if not normalized:
+                    continue
+                target = (resolved_dest / normalized).resolve()
                 if not target.is_relative_to(resolved_dest):
                     raise ValueError(f"Unsafe path in artifact bundle: {member.filename}")
                 if member.is_dir():

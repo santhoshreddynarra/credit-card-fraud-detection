@@ -134,6 +134,12 @@ class TestTrainingRegistryAndPrediction(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ModelRegistry._extract_bundle_safely(buf.getvalue(), empty_dir)
 
+            wrapped_buf = io.BytesIO()
+            with zipfile.ZipFile(wrapped_buf, "w") as zf:
+                zf.writestr("artifacts/xgboost/placeholder.txt", "ok")
+            ModelRegistry._extract_bundle_safely(wrapped_buf.getvalue(), empty_dir)
+            self.assertTrue((empty_dir / "xgboost" / "placeholder.txt").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

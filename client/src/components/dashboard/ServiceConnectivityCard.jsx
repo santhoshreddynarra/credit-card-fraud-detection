@@ -21,15 +21,24 @@ const ServiceConnectivityCard = ({ health, loading, error, onRefresh }) => {
   const expressStatus = error ? 'unreachable' : health?.status || (loading ? 'checking' : 'unknown');
   const dbStatus = error ? 'unknown' : health?.database?.status || (loading ? 'checking' : 'unknown');
   const mlStatus = error ? 'unknown' : health?.mlService?.status || (loading ? 'checking' : 'unknown');
-  const loadedCount = health?.mlService?.details?.available_models?.length ?? 0;
+  const loadedCount =
+    health?.readiness?.availableModelsCount ??
+    (Array.isArray(health?.mlService?.details?.available_models)
+      ? health.mlService.details.available_models.length
+      : 0);
+  const modelsReady = Boolean(
+    mlStatus === 'connected' &&
+      (health?.readiness?.modelsLoaded ?? health?.mlService?.details?.models_loaded) &&
+      loadedCount > 0
+  );
 
   return (
     <section className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">Service Connectivity</h2>
+          <h2 className="card-title">Service Connectivity &amp; Readiness</h2>
           <p className="card-subtitle">
-            Live status across Express API Gateway, MongoDB, and FastAPI ML Service.
+            Distinguishes process reachability from loaded ML model readiness and database status.
           </p>
         </div>
         {onRefresh ? (
@@ -77,14 +86,18 @@ const ServiceConnectivityCard = ({ health, loading, error, onRefresh }) => {
           <div className="service-tile-top">
             <span className="service-tile-name">Loaded ML Models</span>
             <StatusBadge
-              label={loadedCount > 0 ? `${loadedCount} Active` : 'None'}
-              variant={loadedCount > 0 ? 'info' : 'neutral'}
+              label={modelsReady ? `${loadedCount} Ready` : 'Not Ready'}
+              variant={modelsReady ? 'ok' : mlStatus === 'unknown' ? 'neutral' : 'error'}
             />
           </div>
           <div className="service-tile-meta">
-            {loadedCount > 0
+            {modelsReady
               ? health.mlService.details.available_models.join(', ')
-              : 'Waiting for FastAPI model registry'}
+              : mlStatus === 'incompatible'
+                ? 'Incompatible upstream service at ML_SERVICE_URL (no FastAPI model registry)'
+                : mlStatus === 'degraded'
+                  ? 'FastAPI reachable, but zero model artifacts are loaded'
+                  : 'Waiting for FastAPI model registry'}
           </div>
         </div>
       </div>

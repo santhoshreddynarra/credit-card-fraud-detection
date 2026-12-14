@@ -113,7 +113,8 @@ const checkMlHealth = async () => {
     const isFraudShieldFastApi =
       Boolean(details && typeof details === 'object') &&
       details.service === 'fraudshield-ml-service' &&
-      typeof details.models_loaded === 'boolean';
+      typeof details.models_loaded === 'boolean' &&
+      Array.isArray(details.available_models);
 
     if (!isFraudShieldFastApi) {
       return {
@@ -126,7 +127,7 @@ const checkMlHealth = async () => {
       };
     }
 
-    if (!details.models_loaded) {
+    if (!details.models_loaded || details.available_models.length === 0) {
       return {
         status: 'degraded',
         configured: true,

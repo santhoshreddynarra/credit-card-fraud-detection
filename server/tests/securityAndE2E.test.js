@@ -257,15 +257,35 @@ test('Explicit CORS origin allowlist, OPTIONS preflight methods/headers, and pro
   const incompatibleHealth = await mlService.checkMlHealth();
   assert.equal(incompatibleHealth.status, 'incompatible');
 
+  // Express /api/health readiness distinguishes reachable incompatible ML from ready ML
+  let apiHealth = await fetch(`${baseUrl}/api/health`);
+  let apiHealthBody = await apiHealth.json();
+  assert.equal(apiHealth.status, 200);
+  assert.equal(apiHealthBody.readiness.expressReachable, true);
+  assert.equal(apiHealthBody.readiness.mlReachable, true);
+  assert.equal(apiHealthBody.readiness.mlServiceCompatible, false);
+  assert.equal(apiHealthBody.readiness.modelsLoaded, false);
+
   mlService.mlClient.get = async () => ({
     data: { service: 'fraudshield-ml-service', models_loaded: false, available_models: [] }
   });
   const degradedHealth = await mlService.checkMlHealth();
   assert.equal(degradedHealth.status, 'degraded');
 
+  apiHealth = await fetch(`${baseUrl}/api/health`);
+  apiHealthBody = await apiHealth.json();
+  assert.equal(apiHealthBody.readiness.mlReachable, true);
+  assert.equal(apiHealthBody.readiness.mlServiceCompatible, true);
+  assert.equal(apiHealthBody.readiness.modelsLoaded, false);
+
   mlService.mlClient.get = async () => ({
     data: { service: 'fraudshield-ml-service', models_loaded: true, available_models: ['xgboost'] }
   });
   const validHealth = await mlService.checkMlHealth();
   assert.equal(validHealth.status, 'connected');
+
+  apiHealth = await fetch(`${baseUrl}/api/health`);
+  apiHealthBody = await apiHealth.json();
+  assert.equal(apiHealthBody.readiness.modelsLoaded, true);
+  assert.equal(apiHealthBody.readiness.availableModelsCount, 1);
 });

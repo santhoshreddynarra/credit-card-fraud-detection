@@ -67,7 +67,10 @@ const DashboardPage = () => {
       />
 
       <section className="grid-2" aria-label="Primary Fraud Analytics Charts">
-        <ClassDistributionChart splitSummary={splitSummary} />
+        <ClassDistributionChart
+          splitSummary={splitSummary}
+          datasetOverview={datasetAnalytics?.overview || null}
+        />
         <ModelComparisonChart models={models} />
       </section>
 

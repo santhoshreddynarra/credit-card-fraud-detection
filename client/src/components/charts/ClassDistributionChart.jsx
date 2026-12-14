@@ -3,19 +3,22 @@ import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recha
 import { Database } from 'lucide-react';
 import EmptyStateCard from '../common/EmptyStateCard';
 
-const ClassDistributionChart = ({ splitSummary }) => {
+const ClassDistributionChart = ({ splitSummary, datasetOverview = null }) => {
   const trainLegit = splitSummary?.train_class_distribution?.['0'];
   const trainFraud = splitSummary?.train_class_distribution?.['1'];
   const testLegit = splitSummary?.test_class_distribution?.['0'];
   const testFraud = splitSummary?.test_class_distribution?.['1'];
 
-  const hasData =
+  const hasSplitData =
     typeof trainLegit === 'number' &&
     typeof trainFraud === 'number' &&
     typeof testLegit === 'number' &&
     typeof testFraud === 'number';
+  const hasOverviewData =
+    typeof datasetOverview?.legitimate_transactions === 'number' &&
+    typeof datasetOverview?.fraudulent_transactions === 'number';
 
-  if (!hasData) {
+  if (!hasSplitData && !hasOverviewData) {
     return (
       <div className="card">
         <div className="card-header">
@@ -27,14 +30,18 @@ const ClassDistributionChart = ({ splitSummary }) => {
         <EmptyStateCard
           icon={Database}
           title="Distribution Unavailable"
-          description="Select an active model or ensure the Express backend can fetch model metadata."
+          description="Select an active model or ensure the Express backend can fetch dataset analytics."
         />
       </div>
     );
   }
 
-  const legitimateTotal = trainLegit + testLegit;
-  const fraudTotal = trainFraud + testFraud;
+  const legitimateTotal = hasOverviewData
+    ? datasetOverview.legitimate_transactions
+    : trainLegit + testLegit;
+  const fraudTotal = hasOverviewData
+    ? datasetOverview.fraudulent_transactions
+    : trainFraud + testFraud;
   const chartData = [
     { name: 'Legitimate (Class 0)', value: legitimateTotal, color: '#16a34a' },
     { name: 'Fraudulent (Class 1)', value: fraudTotal, color: '#dc2626' }
@@ -46,7 +53,8 @@ const ClassDistributionChart = ({ splitSummary }) => {
         <div>
           <h2 className="card-title">Fraud vs Legitimate Distribution</h2>
           <p className="card-subtitle">
-            Deduplicated dataset totals ({(legitimateTotal + fraudTotal).toLocaleString()} transactions)
+            {hasOverviewData ? 'Raw dataset totals' : 'Deduplicated dataset totals'} (
+            {(legitimateTotal + fraudTotal).toLocaleString()} transactions)
           </p>
         </div>
       </div>
