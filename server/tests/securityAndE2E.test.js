@@ -174,6 +174,22 @@ test('Explicit CORS origin allowlist, OPTIONS preflight methods/headers, and pro
   assert.equal(env.isOriginAllowed('https://client-taupe-seven-57.vercel.app', prodOrigins, 'production'), true);
   assert.equal(
     env.isOriginAllowed(
+      'https://client-o149ea0fw-santhoshreddynarra45-3425s-projects.vercel.app',
+      prodOrigins,
+      'production'
+    ),
+    true
+  );
+  assert.equal(
+    env.isOriginAllowed(
+      'https://client-nssix9ceu-santhoshreddynarra45-3425s-projects.vercel.app',
+      prodOrigins,
+      'production'
+    ),
+    true
+  );
+  assert.equal(
+    env.isOriginAllowed(
       'https://client-abc123xyz-santhoshreddynarra45-3425s-projects.vercel.app',
       prodOrigins,
       'production'
