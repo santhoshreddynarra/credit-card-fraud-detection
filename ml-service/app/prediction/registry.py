@@ -160,7 +160,8 @@ class ModelRegistry:
 
         if not self._models and not self._load_errors:
             self._load_errors["_artifacts"] = (
-                f"No trained model directories found in {self.artifacts_dir}."
+                f"No trained model directories found in {self.artifacts_dir}. "
+                "Set ARTIFACTS_BUNDLE_URL to a hosted fraudshield_artifacts_bundle.zip or provision saved model directories in app/artifacts."
             )
 
     @staticmethod
