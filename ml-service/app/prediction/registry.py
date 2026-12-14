@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 import joblib
 
-from app.config import ARTIFACTS_BUNDLE_URL, ARTIFACTS_DIR, MODEL_DISPLAY_NAMES
+from app.config import ARTIFACTS_BUNDLE_URL, ARTIFACTS_DIR, MODEL_DISPLAY_NAMES, resolve_decision_threshold
 
 logger = logging.getLogger(__name__)
 
@@ -189,7 +189,10 @@ class ModelRegistry:
                     "algorithm": bundle.metadata.get("algorithm"),
                     "imbalance_strategy": bundle.metadata.get("imbalance_strategy"),
                     "feature_count": bundle.metadata.get("feature_count"),
-                    "decision_threshold": bundle.metadata.get("decision_threshold", 0.5),
+                    "decision_threshold": resolve_decision_threshold(
+                        model_name=bundle.model_name,
+                        bundle_default=float(bundle.metadata.get("decision_threshold", 0.5)),
+                    ),
                     "trained_at": bundle.metadata.get("trained_at"),
                     "test_metrics": test_metrics,
                 }

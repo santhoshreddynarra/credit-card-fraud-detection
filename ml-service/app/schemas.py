@@ -109,9 +109,22 @@ class TransactionFeatures(BaseModel):
 
 
 class SinglePredictRequest(TransactionFeatures):
-    """Single-transaction inference request accepting model_name and 30 features."""
+    """Single-transaction inference request accepting model_name, optional threshold, and 30 features."""
 
     model_name: str = Field(..., min_length=1, description="Target model identifier from GET /models")
+    threshold: Optional[float] = Field(
+        default=None,
+        gt=0.0,
+        lt=1.0,
+        description="Optional classification probability threshold in (0, 1).",
+    )
+
+    @field_validator("threshold", mode="after")
+    @classmethod
+    def ensure_finite_threshold(cls, value: Optional[float]) -> Optional[float]:
+        if value is not None and not math.isfinite(value):
+            raise ValueError("threshold must be a finite number strictly between 0 and 1.")
+        return float(value) if value is not None else None
 
 
 class SinglePredictResponse(BaseModel):
@@ -128,12 +141,25 @@ class SinglePredictResponse(BaseModel):
 
 
 class BatchPredictRequest(BaseModel):
-    """Batch inference request accepting model_name and a list of transactions."""
+    """Batch inference request accepting model_name, optional threshold, and a list of transactions."""
 
     model_config = ConfigDict(extra="forbid")
 
     model_name: str = Field(..., min_length=1, description="Target model identifier from GET /models")
+    threshold: Optional[float] = Field(
+        default=None,
+        gt=0.0,
+        lt=1.0,
+        description="Optional classification probability threshold in (0, 1).",
+    )
     transactions: List[TransactionFeatures] = Field(..., min_length=1, max_length=10000)
+
+    @field_validator("threshold", mode="after")
+    @classmethod
+    def ensure_finite_batch_threshold(cls, value: Optional[float]) -> Optional[float]:
+        if value is not None and not math.isfinite(value):
+            raise ValueError("threshold must be a finite number strictly between 0 and 1.")
+        return float(value) if value is not None else None
 
 
 class BatchRowPrediction(BaseModel):

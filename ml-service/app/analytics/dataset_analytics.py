@@ -1,5 +1,6 @@
 """Dataset exploration aggregates computed from the Kaggle Credit Card Fraud dataset."""
 
+import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -7,7 +8,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-from app.config import DEFAULT_DATASET_PATH, FEATURE_COLUMNS, TARGET_COLUMN
+from app.config import DEFAULT_DATASET_PATH, FEATURE_COLUMNS, METRICS_DIR, TARGET_COLUMN
 from app.preprocessing.loader import DatasetNotFoundError, load_dataset
 from app.preprocessing.validator import validate_training_dataset
 
@@ -228,6 +229,15 @@ def _compute_feature_histogram(df: pd.DataFrame, feature: str, num_bins: int = 1
     }
 
 
+@lru_cache(maxsize=2)
+def _load_dataset_snapshot(snapshot_path_str: str) -> Dict[str, Any]:
+    with open(snapshot_path_str, "r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    if not isinstance(data, dict) or "base_payload" not in data or "feature_histograms" not in data:
+        raise ValueError("Invalid dataset analytics snapshot payload.")
+    return data
+
+
 def get_dataset_analytics(
     selected_feature: str = "V14",
     dataset_path: Optional[Path] = None,
@@ -239,15 +249,25 @@ def get_dataset_analytics(
         )
 
     resolved = Path(dataset_path) if dataset_path is not None else DEFAULT_DATASET_PATH
-    if not resolved.exists():
-        raise DatasetNotFoundError(
-            f"Dataset file not found at '{resolved}'. Cannot compute dataset analytics."
-        )
+    if resolved.exists():
+        cached = _load_and_cache_dataset_bundle(str(resolved.resolve()))
+        feature_dist = _compute_feature_histogram(cached["df"], selected_feature)
+        return {
+            **cached["base_payload"],
+            "selected_feature_distribution": feature_dist,
+        }
 
-    cached = _load_and_cache_dataset_bundle(str(resolved.resolve()))
-    feature_dist = _compute_feature_histogram(cached["df"], selected_feature)
+    # Allow stateless cloud deployments (without raw creditcard.csv) to serve precomputed aggregate-only snapshots
+    snapshot_path = METRICS_DIR / "dataset_analytics_snapshot.json"
+    if dataset_path is None and snapshot_path.exists():
+        snapshot = _load_dataset_snapshot(str(snapshot_path.resolve()))
+        feature_dist = snapshot["feature_histograms"].get(selected_feature)
+        if feature_dist is not None:
+            return {
+                **snapshot["base_payload"],
+                "selected_feature_distribution": feature_dist,
+            }
 
-    return {
-        **cached["base_payload"],
-        "selected_feature_distribution": feature_dist,
-    }
+    raise DatasetNotFoundError(
+        f"Dataset file not found at '{resolved}'. Cannot compute dataset analytics."
+    )

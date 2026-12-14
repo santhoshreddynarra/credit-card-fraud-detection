@@ -12,6 +12,7 @@ from app.config import (
     RISK_THRESHOLD_MEDIUM,
     RISK_THRESHOLDS_NOTE,
     TARGET_COLUMN,
+    resolve_decision_threshold,
 )
 from app.prediction.registry import ModelRegistry
 from app.preprocessing.validator import DatasetValidationError, validate_inference_dataframe
@@ -57,16 +58,22 @@ def predict_single(
     features: Union[Dict[str, Any], Sequence[Any]],
     model_name: str,
     registry: Optional[ModelRegistry] = None,
+    threshold: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Run single-transaction inference using a loaded model from ModelRegistry."""
     active_registry = registry if registry is not None else ModelRegistry()
     bundle = active_registry.get_model_bundle(model_name)
 
     input_df = _coerce_single_input_to_dataframe(features)
-    threshold = float(bundle.metadata.get("decision_threshold", DEFAULT_DECISION_THRESHOLD))
+    bundle_default = float(bundle.metadata.get("decision_threshold", DEFAULT_DECISION_THRESHOLD))
+    active_threshold = resolve_decision_threshold(
+        model_name=bundle.model_name,
+        explicit_threshold=threshold,
+        bundle_default=bundle_default,
+    )
 
     proba = float(bundle.pipeline.predict_proba(input_df)[0, 1])
-    prediction = int(proba >= threshold)
+    prediction = int(proba >= active_threshold)
 
     return {
         "model_name": bundle.model_name,
@@ -75,7 +82,7 @@ def predict_single(
         "is_fraud": bool(prediction == 1),
         "fraud_probability": round(proba, 6),
         "risk_level": classify_risk_level(proba),
-        "threshold": threshold,
+        "threshold": active_threshold,
         "risk_thresholds_note": RISK_THRESHOLDS_NOTE,
     }
 
@@ -84,16 +91,22 @@ def predict_batch(
     df: pd.DataFrame,
     model_name: str,
     registry: Optional[ModelRegistry] = None,
+    threshold: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Run batch inference on a DataFrame of transactions using a registered model."""
     active_registry = registry if registry is not None else ModelRegistry()
     bundle = active_registry.get_model_bundle(model_name)
 
     validated_df = validate_inference_dataframe(df)
-    threshold = float(bundle.metadata.get("decision_threshold", DEFAULT_DECISION_THRESHOLD))
+    bundle_default = float(bundle.metadata.get("decision_threshold", DEFAULT_DECISION_THRESHOLD))
+    active_threshold = resolve_decision_threshold(
+        model_name=bundle.model_name,
+        explicit_threshold=threshold,
+        bundle_default=bundle_default,
+    )
 
     probabilities = np.asarray(bundle.pipeline.predict_proba(validated_df)[:, 1], dtype=float)
-    pred_labels = (probabilities >= threshold).astype(int)
+    pred_labels = (probabilities >= active_threshold).astype(int)
     fraud_count = int(np.sum(pred_labels == 1))
     total = int(len(probabilities))
     legitimate_count = total - fraud_count
@@ -117,7 +130,7 @@ def predict_batch(
     return {
         "model_name": bundle.model_name,
         "display_name": bundle.display_name,
-        "threshold": threshold,
+        "threshold": active_threshold,
         "total_processed": total,
         "total_transactions": total,
         "fraud_count": fraud_count,

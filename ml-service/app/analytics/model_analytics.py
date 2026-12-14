@@ -1,5 +1,6 @@
 """Model evaluation analytics including held-out ROC/PR curves and confusion matrices."""
 
+import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -7,7 +8,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 from sklearn.metrics import precision_recall_curve, roc_curve
 
-from app.config import DEFAULT_DATASET_PATH
+from app.config import DEFAULT_DATASET_PATH, resolve_decision_threshold
 from app.prediction.registry import ModelRegistry
 from app.preprocessing.loader import load_dataset
 from app.preprocessing.pipeline import prepare_train_test_split
@@ -138,12 +139,22 @@ def get_model_confusion_matrix_analytics(
     return {
         "model_name": bundle.model_name,
         "display_name": bundle.display_name,
-        "threshold": bundle.metadata.get("decision_threshold", 0.5),
+        "threshold": resolve_decision_threshold(
+            model_name=bundle.model_name,
+            bundle_default=float(bundle.metadata.get("decision_threshold", 0.5)),
+        ),
         "test_confusion_matrix": test_cm,
         "train_confusion_matrix": train_cm,
         "rates": _compute_cm_rates(test_cm),
         "test_metrics": test_metrics,
     }
+
+
+@lru_cache(maxsize=2)
+def _load_curves_snapshot(snapshot_path_str: str) -> Dict[str, Any]:
+    with open(snapshot_path_str, "r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    return data if isinstance(data, dict) else {}
 
 
 def get_single_model_analytics(
@@ -162,14 +173,29 @@ def get_single_model_analytics(
         "curves_available": False,
     }
 
+    trained_at = str(bundle.metadata.get("trained_at", ""))
     if resolved_dataset.exists():
         computed = _compute_cached_curves_for_model(
             model_name=bundle.model_name,
-            trained_at=str(bundle.metadata.get("trained_at", "")),
+            trained_at=trained_at,
             artifacts_dir_str=str(registry.artifacts_dir.resolve()),
             dataset_path_str=str(resolved_dataset.resolve()),
         )
         curves = {**computed, "curves_available": True}
+    elif dataset_path is None:
+        snapshot_path = registry.artifacts_dir / "metrics" / "evaluation_curves_snapshot.json"
+        if snapshot_path.exists():
+            snap = _load_curves_snapshot(str(snapshot_path.resolve()))
+            model_snap = (snap.get("models") or {}).get(bundle.model_name)
+            if isinstance(model_snap, dict) and (
+                not model_snap.get("trained_at") or model_snap.get("trained_at") == trained_at
+            ):
+                curves = {
+                    "roc_curve": model_snap.get("roc_curve", []),
+                    "pr_curve": model_snap.get("pr_curve", []),
+                    "baseline_fraud_rate": model_snap.get("baseline_fraud_rate"),
+                    "curves_available": bool(model_snap.get("roc_curve") and model_snap.get("pr_curve")),
+                }
 
     test_metrics = bundle.metrics.get("test_metrics", {})
     return {
@@ -202,7 +228,10 @@ def get_all_models_analytics(
                 "display_name": item["display_name"],
                 "algorithm": item["metadata"].get("algorithm"),
                 "imbalance_strategy": item["metadata"].get("imbalance_strategy"),
-                "decision_threshold": item["metadata"].get("decision_threshold", 0.5),
+                "decision_threshold": resolve_decision_threshold(
+                    model_name=item["model_name"],
+                    bundle_default=float(item["metadata"].get("decision_threshold", 0.5)),
+                ),
                 "training_duration_seconds": item["metadata"].get("training_duration_seconds"),
                 "trained_at": item["metadata"].get("trained_at"),
                 "test_metrics": item["test_metrics"],

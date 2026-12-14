@@ -183,12 +183,17 @@ def predict_single_transaction(
     _validate_model_name(payload.model_name)
     features = {col: getattr(payload, col) for col in FEATURE_COLUMNS}
     try:
-        result = predict_single(features=features, model_name=payload.model_name, registry=registry)
+        result = predict_single(
+            features=features,
+            model_name=payload.model_name,
+            registry=registry,
+            threshold=payload.threshold,
+        )
     except ModelNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ModelLoadError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except DatasetValidationError as exc:
+    except (DatasetValidationError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Prediction execution failed: {exc}") from exc
@@ -214,12 +219,17 @@ def predict_batch_transactions(
     )
 
     try:
-        result = predict_batch(df=batch_df, model_name=payload.model_name, registry=registry)
+        result = predict_batch(
+            df=batch_df,
+            model_name=payload.model_name,
+            registry=registry,
+            threshold=payload.threshold,
+        )
     except ModelNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ModelLoadError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except DatasetValidationError as exc:
+    except (DatasetValidationError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Batch prediction execution failed: {exc}") from exc
