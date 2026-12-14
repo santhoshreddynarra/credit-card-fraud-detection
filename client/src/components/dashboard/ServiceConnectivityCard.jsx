@@ -5,8 +5,15 @@ import StatusBadge from '../common/StatusBadge';
 
 const badgeVariant = (status) => {
   if (status === 'ok' || status === 'connected') return 'ok';
-  if (status === 'not_configured') return 'warn';
-  if (status === 'unreachable' || status === 'disconnected' || status === 'error') return 'error';
+  if (status === 'not_configured' || status === 'degraded') return 'warn';
+  if (
+    status === 'unreachable' ||
+    status === 'disconnected' ||
+    status === 'incompatible' ||
+    status === 'error'
+  ) {
+    return 'error';
+  }
   return 'neutral';
 };
 

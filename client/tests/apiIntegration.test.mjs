@@ -92,6 +92,7 @@ const startStubBackend = () =>
                 is_fraud: false,
                 fraud_probability: 0.02,
                 risk_level: 'LOW',
+                threshold: parsed.threshold ?? 0.5,
                 submissionHeader: req.headers['x-submission-id'] || null
               }
             })
@@ -169,7 +170,12 @@ test('Frontend API service modules integrate with Express endpoints and propagat
 
   const singleRes = await submitSinglePrediction('xgboost', makeFeatures(), 'sub-123');
   assert.equal(singleRes.data.model_name, 'xgboost');
+  assert.equal(singleRes.data.threshold, 0.5);
   assert.equal(singleRes.data.submissionHeader, 'sub-123');
+
+  const customThrRes = await submitSinglePrediction('random_forest', makeFeatures(), 'sub-124', 0.35);
+  assert.equal(customThrRes.data.threshold, 0.35);
+  assert.ok(apiClient.defaults.timeout >= 75000);
 
   const batchRes = await submitBatchPrediction(
     'xgboost',

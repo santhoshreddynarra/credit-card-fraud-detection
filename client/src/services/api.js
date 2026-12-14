@@ -78,7 +78,7 @@ export const formatApiErrorMessage = (error, baseUrl = API_BASE_URL) => {
   const target = baseUrl || 'configured Express backend';
 
   if (error?.code === 'ECONNABORTED' || /timeout/i.test(error?.message || '')) {
-    return `Request timed out waiting for ${target}. Hosted backends (e.g. Render) may take up to 30-50 seconds on cold start; please retry.`;
+    return `Request timed out waiting for ${target}. Hosted Render services can take 45-70 seconds on cold start; please retry.`;
   }
 
   if (error?.message === 'Network Error' || !error?.response) {
@@ -90,7 +90,7 @@ export const formatApiErrorMessage = (error, baseUrl = API_BASE_URL) => {
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 45000,
+  timeout: 75000,
   headers: {
     'Content-Type': 'application/json'
   }

@@ -42,13 +42,18 @@ const DashboardLayout = ({ children }) => {
 
   const meta = ROUTE_META[location.pathname] || ROUTE_META['/'];
   const backendUp = Boolean(health && !healthError && health.status === 'ok');
-  const mlUp = health?.mlService?.status === 'connected';
+  const mlStatus = health?.mlService?.status;
+  const mlUp = mlStatus === 'connected' && health?.mlService?.details?.models_loaded !== false;
 
   let apiStatusLabel = 'Checking API...';
   if (healthError) {
     apiStatusLabel = 'API Offline';
   } else if (backendUp && mlUp) {
     apiStatusLabel = 'API & ML Online';
+  } else if (backendUp && mlStatus === 'incompatible') {
+    apiStatusLabel = 'API Online • ML Misconfigured';
+  } else if (backendUp && mlStatus === 'degraded') {
+    apiStatusLabel = 'API Online • ML Degraded';
   } else if (backendUp) {
     apiStatusLabel = 'API Online • ML Offline';
   }

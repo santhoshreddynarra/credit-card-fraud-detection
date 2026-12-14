@@ -27,10 +27,28 @@ const FraudDetectionPage = () => {
   const [batchError, setBatchError] = useState(null);
   const [submittingBatch, setSubmittingBatch] = useState(false);
 
+  const [thresholdMode, setThresholdMode] = useState('default');
+  const [customThreshold, setCustomThreshold] = useState('0.5');
+
   const { selectedModel, selectedModelSummary, selectedModelDetails } = useModels();
+  const backendDefaultThreshold = selectedModelSummary?.decision_threshold ?? 0.5;
+
+  const resolvedOverrideThreshold = (() => {
+    if (thresholdMode === 'default') return null;
+    if (thresholdMode === 'custom') {
+      const parsed = Number(customThreshold);
+      return Number.isFinite(parsed) && parsed > 0 && parsed < 1 ? parsed : null;
+    }
+    const parsedPreset = Number(thresholdMode);
+    return Number.isFinite(parsedPreset) && parsedPreset > 0 && parsedPreset < 1 ? parsedPreset : null;
+  })();
 
   const handleSinglePredict = async (numericFeatures) => {
     if (!selectedModel || submittingSingle) return;
+    if (thresholdMode === 'custom' && resolvedOverrideThreshold === null) {
+      setSingleError('Custom decision threshold must be a finite number strictly between 0 and 1.');
+      return;
+    }
     setSubmittingSingle(true);
     setSingleError(null);
 
@@ -38,7 +56,8 @@ const FraudDetectionPage = () => {
       const response = await submitSinglePrediction(
         selectedModel,
         numericFeatures,
-        generateSubmissionId()
+        generateSubmissionId(),
+        resolvedOverrideThreshold
       );
       setSingleResult(response.data);
     } catch (err) {
@@ -61,6 +80,10 @@ const FraudDetectionPage = () => {
 
   const handleRunBatch = async ({ fileName, fileSizeBytes, transactions }) => {
     if (!selectedModel || submittingBatch) return;
+    if (thresholdMode === 'custom' && resolvedOverrideThreshold === null) {
+      setBatchError('Custom decision threshold must be a finite number strictly between 0 and 1.');
+      return;
+    }
     setSubmittingBatch(true);
     setBatchError(null);
     setUploadedBatchRows(transactions);
@@ -68,7 +91,12 @@ const FraudDetectionPage = () => {
     try {
       const response = await submitBatchPrediction(
         selectedModel,
-        { fileName, fileSizeBytes, transactions },
+        {
+          fileName,
+          fileSizeBytes,
+          transactions,
+          threshold: resolvedOverrideThreshold
+        },
         generateSubmissionId()
       );
       setBatchResult(response.data);
@@ -96,6 +124,52 @@ const FraudDetectionPage = () => {
       </div>
 
       <ModelSelector />
+
+      <section className="card" style={{ marginBottom: '1.15rem' }} aria-label="Decision Threshold Configuration">
+        <div className="toolbar-row" style={{ gap: '0.75rem', flexWrap: 'wrap' }}>
+          <div>
+            <strong style={{ fontSize: '0.9rem' }}>Classification Decision Threshold</strong>
+            <div className="kpi-note">
+              Backend default for selected model: <code>{backendDefaultThreshold}</code>. Lowering
+              threshold increases fraud recall at the cost of more false positives (model probabilities
+              from class-weighted training are uncalibrated).
+            </div>
+          </div>
+
+          <div className="model-selector-controls" style={{ gap: '0.5rem' }}>
+            <label htmlFor="fraudshield-threshold-mode" style={{ fontSize: '0.84rem', fontWeight: 600 }}>
+              Active Cutoff:
+            </label>
+            <select
+              id="fraudshield-threshold-mode"
+              className="select-input"
+              style={{ minWidth: '230px' }}
+              value={thresholdMode}
+              onChange={(e) => setThresholdMode(e.target.value)}
+            >
+              <option value="default">Backend Default ({backendDefaultThreshold})</option>
+              <option value="0.35">0.35 — RF CV Best-F1 Validation Cutoff</option>
+              <option value="0.25">0.25 — High-Recall Screening Cutoff</option>
+              <option value="0.95">0.95 — LR Precision Calibration Cutoff</option>
+              <option value="custom">Custom Threshold (0.01 - 0.99)</option>
+            </select>
+
+            {thresholdMode === 'custom' ? (
+              <input
+                aria-label="Custom decision threshold"
+                type="number"
+                min="0.01"
+                max="0.99"
+                step="0.01"
+                className="text-input"
+                style={{ width: '96px' }}
+                value={customThreshold}
+                onChange={(e) => setCustomThreshold(e.target.value)}
+              />
+            ) : null}
+          </div>
+        </div>
+      </section>
 
       <section className="mode-tabs" aria-label="Fraud Detection Input Modes">
         <button

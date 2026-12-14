@@ -102,6 +102,8 @@ const ModelSelector = ({ showMetricsPreview = true }) => {
             {selectedModelSummary?.imbalance_strategy ? (
               <span className="kpi-note">
                 Imbalance strategy: <code>{selectedModelSummary.imbalance_strategy}</code>
+                {' • '}
+                Threshold: <code>{selectedModelSummary.decision_threshold ?? 0.5}</code>
               </span>
             ) : null}
           </div>

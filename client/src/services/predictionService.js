@@ -17,34 +17,38 @@ export const fetchSampleTransaction = async (sampleType, index = null) => {
   return response.data;
 };
 
-export const submitSinglePrediction = async (modelName, features, submissionId = null) => {
+export const submitSinglePrediction = async (
+  modelName,
+  features,
+  submissionId = null,
+  threshold = null
+) => {
   const headers = submissionId ? { 'X-Submission-Id': submissionId } : {};
-  const response = await apiClient.post(
-    '/api/predictions/single',
-    {
-      model_name: modelName,
-      ...features
-    },
-    { headers }
-  );
+  const payload = {
+    model_name: modelName,
+    ...(typeof threshold === 'number' && Number.isFinite(threshold) ? { threshold } : {}),
+    ...features
+  };
+  const response = await apiClient.post('/api/predictions/single', payload, { headers });
   return response.data;
 };
 
 export const submitBatchPrediction = async (
   modelName,
-  { transactions = null, csvText = null, fileName = null, fileSizeBytes = null },
+  { transactions = null, csvText = null, fileName = null, fileSizeBytes = null, threshold = null },
   submissionId = null
 ) => {
   const headers = submissionId ? { 'X-Submission-Id': submissionId } : {};
   const body = {
     model_name: modelName,
+    ...(typeof threshold === 'number' && Number.isFinite(threshold) ? { threshold } : {}),
     ...(fileName ? { fileName } : {}),
     ...(typeof fileSizeBytes === 'number' ? { fileSizeBytes } : {}),
     ...(csvText !== null ? { csvText } : { transactions })
   };
   const response = await apiClient.post('/api/predictions/batch', body, {
     headers,
-    timeout: 65000
+    timeout: 100000
   });
   return response.data;
 };
