@@ -410,7 +410,13 @@ Every example below comes from `split.X_test` (`creditcard.csv`, held-out 20% pa
 - **Why Fraud Detection Uses Custom Thresholds:** Missing a fraud (`FN`) loses direct transaction value, whereas false alarms (`FP`) cost investigation or customer friction ($c_{FN} \neq c_{FP}$). Because FraudShield models emit uncalibrated class-weighted scores and equal-cost `0.5` ignores asymmetric costs, any operational deployment must calibrate probabilities or tune $\tau$ empirically against precision/recall and alert-review capacity.
 - **Lowering Threshold ($\tau \downarrow$):** Moves more borderline transactions into `Predicted = 1` → **increases or keeps Recall**, increases `TP`, reduces `FN`, but increases `FP` and **lowers Precision**.
 - **Increasing Threshold ($\tau \uparrow$):** Requires stronger confidence to flag fraud → **reduces `FP`** (higher Precision), but increases `FN` (**lower Recall**).
-- *(Note on Risk Tiers vs Decision Cutoff: FraudShield uses fixed `decision_threshold = 0.5` for binary classification `0`/`1`, and separate UI display thresholds `LOW < 0.30`, `MEDIUM [0.30, 0.70)`, `HIGH >= 0.70` configured for demonstration only.)*
+- *(Note on Risk Tiers vs Decision Cutoff: FraudShield defaults binary classification to `decision_threshold = 0.5`—configurable via `DECISION_THRESHOLD` / `DECISION_THRESHOLD_<MODEL>` or validated per-request `threshold` in `(0, 1)`—while UI risk badges use separate demonstration thresholds `LOW < 0.30`, `MEDIUM [0.30, 0.70)`, `HIGH >= 0.70`.)*
+
+### Validation-Set Threshold Selection (5-Fold Stratified CV on `X_train` Only — No Test Leakage)
+Evaluating `5`-fold Stratified CV exclusively on the `226,980`-row training split (`378` frauds) avoids peeking at `X_test`:
+- **Logistic Regression (`class_weight='balanced'`):** `OOF AP = 0.7366`, `OOF ROC = 0.9804`. At `0.50`, `Prec = 5.98%`, `Rec = 91.80%`, `F1 = 11.23%` (`5,456` OOF FPs). OOF Best-F1 threshold `0.95` yields `Prec = 39.93%`, `Rec = 86.51%`, `F1 = 54.64%` (`492` OOF FPs).
+- **Random Forest (`balanced_subsample`):** `OOF AP = 0.8415`, `OOF ROC = 0.9631`. OOF Best-F1 threshold `0.35` achieves `Prec = 89.80%`, `Rec = 81.48%`, `F1 = 85.44%` (vs `84.60%` @ `0.50`), and OOF Best-F2 favors `0.25`.
+- **XGBoost (`scale_pos_weight=599.48`):** `OOF AP = 0.8524`, `OOF ROC = 0.9829`. At `0.50`, `Prec = 90.00%`, `Rec = 83.33%`, `F1 = 86.54%` (`Best-F1` @ `0.60`: `86.94%`).
 
 ### Exact Held-Out Test Threshold Sweep (`95` Frauds, `56,651` Legitimate)
 
@@ -558,10 +564,10 @@ GET /api/analytics/*                                                            
    - Selecting a model persists `selectedModel` in React Context + `localStorage` (`fraudshield_selected_model`), fetches `GET /api/models/:modelName/metrics`, and passes `model_name` in all predictions.
 2. **Express Validation & Proxy (`predictionController.js`, `predictionService.js`, `mlService.js`):**
    - Requests pass CORS allowlist validation (`server/src/config/env.js`), rate limiters, duplicate-submission check (`X-Submission-Id`), and `validateSingleTransactionPayload` / `parseAndValidateCsvText` (stripping `Class`, enforcing finite numbers for `Time`, `V1`–`V28`, `Amount`).
-   - Express forwards validated payloads over Axios (`mlService.js`) with optional `X-Internal-Api-Key` (`ML_SERVICE_TIMEOUT_MS = 35000`, `ML_SERVICE_BATCH_TIMEOUT_MS = 60000`).
+   - Express forwards validated payloads over Axios (`mlService.js`) with optional `X-Internal-Api-Key` (`ML_SERVICE_TIMEOUT_MS = 60000`, `ML_SERVICE_BATCH_TIMEOUT_MS = 90000`).
 3. **FastAPI Preprocessing, Probability & Classification (`main.py`, `predictor.py`):**
-   - Pydantic `SinglePredictRequest` / `BatchPredictRequest` verify finite floats and valid `model_name` regex (`^[a-z0-9_]{1,64}$`).
-   - `predict_single` / `predict_batch` retrieve the cached `LoadedModelBundle` from `ModelRegistry`, build an ordered DataFrame (`Time, V1..V28, Amount`), compute `proba = bundle.pipeline.predict_proba(df)[:, 1]`, apply `prediction = int(proba >= threshold)` (`threshold = 0.5`), and assign UI tier (`classify_risk_level`: `LOW < 0.3`, `MEDIUM [0.3, 0.7)`, `HIGH >= 0.7`).
+   - Pydantic `SinglePredictRequest` / `BatchPredictRequest` verify finite floats and valid `model_name` regex (`^[a-z0-9_]{1,64}$`) plus optional `threshold` strictly in `(0, 1)`.
+   - `predict_single` / `predict_batch` retrieve the cached `LoadedModelBundle` from `ModelRegistry`, build an ordered DataFrame (`Time, V1..V28, Amount`), compute `proba = bundle.pipeline.predict_proba(df)[:, 1]`, resolve `active_threshold = resolve_decision_threshold(...)` (default `0.5`), apply `prediction = int(proba >= active_threshold)`, and assign UI tier (`classify_risk_level`: `LOW < 0.3`, `MEDIUM [0.3, 0.7)`, `HIGH >= 0.7`).
 4. **MongoDB Metadata Storage (`Prediction.js`, `BatchUpload.js`):**
    - Only when Mongoose `readyState === 1` (`connected`), Express saves non-PII metadata:
      - Single prediction: `modelName`, `prediction`, `isFraud`, `fraudProbability`, `riskLevel`, `sourceType: 'single'`, `predictedAt`, and `transactionSummary: { Time, Amount }` (**omitting raw `V1`–`V28`**).
