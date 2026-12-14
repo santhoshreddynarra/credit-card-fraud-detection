@@ -11,6 +11,7 @@ sys.path.insert(0, str(ML_SERVICE_ROOT))
 from app.analytics.snapshots import (
     export_dataset_analytics_snapshot,
     export_evaluation_curves_snapshot,
+    export_sample_transactions_snapshot,
 )
 from app.config import ARTIFACTS_DIR, DEFAULT_DATASET_PATH
 
@@ -23,6 +24,10 @@ def build_artifacts_bundle(output_zip: Path) -> Path:
         )
         export_evaluation_curves_snapshot(
             artifacts_dir=ARTIFACTS_DIR,
+            metrics_dir=ARTIFACTS_DIR / "metrics",
+            dataset_path=DEFAULT_DATASET_PATH,
+        )
+        export_sample_transactions_snapshot(
             metrics_dir=ARTIFACTS_DIR / "metrics",
             dataset_path=DEFAULT_DATASET_PATH,
         )

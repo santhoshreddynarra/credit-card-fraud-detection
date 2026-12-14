@@ -176,3 +176,86 @@ async def test_analytics_snapshot_fallback_when_csv_absent(tmp_path: pytest.Temp
     # Explicit non-existent path must still raise DatasetNotFoundError
     with pytest.raises(dataset_analytics.DatasetNotFoundError):
         dataset_analytics.get_dataset_analytics(selected_feature="V14", dataset_path=missing_csv)
+
+
+@pytest.mark.anyio
+async def test_sample_snapshot_fallback_when_csv_absent(
+    tmp_path: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+    from app.analytics import snapshots
+    from app.config import TARGET_COLUMN
+    from app.prediction import samples
+
+    # 1. Sample retrieval directly from CSV when available
+    csv_legit = samples.get_sample_transaction("legitimate", index=0)
+    csv_fraud = samples.get_sample_transaction("fraudulent", index=0)
+    assert TARGET_COLUMN not in csv_legit["features"]
+    assert TARGET_COLUMN not in csv_fraud["features"]
+    assert set(csv_legit["features"].keys()) == set(FEATURE_COLUMNS)
+    assert set(csv_fraud["features"].keys()) == set(FEATURE_COLUMNS)
+
+    # 2. Export bounded snapshot and verify Class is excluded from every stored transaction
+    metrics_tmp = tmp_path / "metrics"
+    snap_path = snapshots.export_sample_transactions_snapshot(
+        metrics_dir=metrics_tmp,
+        max_samples_per_class=25,
+    )
+    assert snap_path.exists()
+    raw_snapshot = json.loads(snap_path.read_text(encoding="utf-8"))
+    for bucket in ("legitimate", "fraudulent"):
+        assert len(raw_snapshot["samples"][bucket]) == 25
+        for row in raw_snapshot["samples"][bucket]:
+            assert TARGET_COLUMN not in row
+            assert set(row.keys()) == set(FEATURE_COLUMNS)
+
+    # 3. With default CSV absent, fallback loads samples from snapshot cleanly
+    missing_csv = tmp_path / "nonexistent_creditcard.csv"
+    monkeypatch.setattr(samples, "DEFAULT_DATASET_PATH", missing_csv)
+    monkeypatch.setattr(samples, "METRICS_DIR", metrics_tmp)
+
+    snap_legit = samples.get_sample_transaction("legitimate", index=0)
+    snap_fraud = samples.get_sample_transaction("fraudulent", index=0)
+    snap_random = samples.get_sample_transaction("fraudulent")
+    assert snap_legit["class_excluded"] is True
+    assert snap_fraud["class_excluded"] is True
+    assert snap_random["class_excluded"] is True
+    assert 0 <= snap_random["sample_index"] < 25
+    assert TARGET_COLUMN not in snap_random["features"]
+    assert snap_legit["total_available"] == 25
+    assert snap_fraud["total_available"] == 25
+    assert snap_legit["source_split"] == "held_out_test_split"
+    assert snap_fraud["source_split"] == "held_out_test_split"
+    assert TARGET_COLUMN not in snap_legit["features"]
+    assert TARGET_COLUMN not in snap_fraud["features"]
+    assert snap_legit["features"] == csv_legit["features"]
+    assert snap_fraud["features"] == csv_fraud["features"]
+
+    with pytest.raises(samples.SampleIndexOutOfRangeError):
+        samples.get_sample_transaction("fraudulent", index=25)
+
+    # Also verify via FastAPI endpoint /samples/{sample_type}
+    transport = httpx.ASGITransport(app=ml_main.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        api_resp = await client.get("/samples/fraudulent?index=0")
+        assert api_resp.status_code == 200
+        api_body = api_resp.json()
+        assert api_body["class_excluded"] is True
+        assert TARGET_COLUMN not in api_body["features"]
+        assert api_body["features"] == csv_fraud["features"]
+
+    # 4. Explicit missing dataset_path must still raise DatasetNotFoundError even when snapshot exists
+    with pytest.raises(samples.DatasetNotFoundError):
+        samples.get_sample_transaction("fraudulent", dataset_path=missing_csv)
+
+    # 5. Missing both default CSV and snapshot raises DatasetNotFoundError (HTTP 503 on route)
+    empty_metrics = tmp_path / "empty_metrics"
+    empty_metrics.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(samples, "METRICS_DIR", empty_metrics)
+    with pytest.raises(samples.DatasetNotFoundError):
+        samples.get_sample_transaction("legitimate")
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        missing_resp = await client.get("/samples/fraudulent")
+        assert missing_resp.status_code == 503
